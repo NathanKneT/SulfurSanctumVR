@@ -283,6 +283,10 @@ namespace SulfurVR.UI
             MakeButton(frame, "Recenter", new Vector2(-220f, -405f), new Vector2(380f, 74f), "Recenter view", 34f,
                 () => VR.HeadRig.Instance?.Recenter());
             MakeButton(frame, "Back", new Vector2(220f, -405f), new Vector2(320f, 74f), "Back", 36f, () => Close());
+            // Credit: who made the mod and where to find it, on a small plate just under the frame (every page shows it).
+            var plate = Box(rt, "Credit", new Vector2(0f, -500f), new Vector2(980f, 46f), Back);
+            Text(plate, "Text", Vector2.zero, new Vector2(960f, 46f),
+                $"SULFUR: Sanctum VR {Plugin.Version}  ·  by NathanKneT  ·  github.com/NathanKneT", 24f, Dim, TextAlignmentOptions.Center);
             root.SetActive(false);
             Plugin.Log.LogInfo($"VR menu built (font {(font != null ? font.name : "TMP default")}, frame sprite {(buttonSprite != null ? buttonSprite.name : "none")}).");
         }

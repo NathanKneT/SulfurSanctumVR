@@ -8,8 +8,8 @@ namespace SulfurVR
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "NathanKneT.SulfurVR";
-        public const string Name = "SULFUR VR";
-        public const string Version = "0.4.0";
+        public const string Name = "SULFUR: Sanctum VR";
+        public const string Version = "0.4.1";
 
         internal static ManualLogSource Log;
         internal static GameObject Host;

@@ -11,7 +11,7 @@ A VR mod for [SULFUR](https://store.steampowered.com/app/2124120/SULFUR/) on Ste
   <img src="docs/media/molotov.gif" width="49%" alt="Throwing a molotov" />
 </p>
 
-> **0.4.0, early version.** It's playable from start to end, but expect bugs and visual glitches here and there. Tested on PS VR2 only so far. If something breaks, open an [issue](https://github.com/NathanKneT/SulfurSanctumVR/issues) with your headset and what happened.
+> **0.4.1, early version.** It's playable from start to end, but expect bugs and visual glitches here and there. Tested on PS VR2 only so far. If something breaks, open an [issue](https://github.com/NathanKneT/SulfurSanctumVR/issues) with your headset and what happened.
 
 ## What you get
 
@@ -26,7 +26,7 @@ A VR mod for [SULFUR](https://store.steampowered.com/app/2124120/SULFUR/) on Ste
 
 ## Install
 
-1. Download `SulfurVR-v0.4.0.zip` from [Releases](https://github.com/NathanKneT/SulfurSanctumVR/releases/latest) and extract it anywhere.
+1. Download `SulfurVR-v0.4.1.zip` from [Releases](https://github.com/NathanKneT/SulfurSanctumVR/releases/latest) and extract it anywhere.
 2. Run `INSTALL.bat`. It finds SULFUR in your Steam libraries and installs BepInEx 5 and the mod.
 3. Start SteamVR, then SULFUR.
 
