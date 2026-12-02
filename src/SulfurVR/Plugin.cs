@@ -1,0 +1,88 @@
+using BepInEx;
+using BepInEx.Logging;
+using UnityEngine;
+
+namespace SulfurVR
+{
+    [BepInPlugin(Guid, Name, Version)]
+    public sealed class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "NathanKneT.SulfurVR";
+        public const string Name = "SULFUR VR";
+        public const string Version = "0.4.0";
+
+        internal static ManualLogSource Log;
+        internal static GameObject Host;
+
+        private void Awake()
+        {
+            Log = Logger;
+            Log.LogInfo($"{Name} {Version} loaded. Unity {Application.unityVersion}, game {Application.version}, " +
+                        $"graphics {SystemInfo.graphicsDeviceType}, test mode {Dev.TestMode.Active}.");
+
+            VRConfig.Bind(Config);
+
+            // Our own hidden, persistent object: the BepInEx manager object can be destroyed by the game.
+            Host = new GameObject("SulfurVR Host") { hideFlags = HideFlags.HideAndDontSave };
+            DontDestroyOnLoad(Host);
+            if (Dev.TestMode.Active) { Host.AddComponent<Dev.DevCommands>(); Host.AddComponent<Dev.SessionReplay>(); Host.AddComponent<Dev.WeaponGallery>(); }
+
+            if (VR.XRBoot.ShouldStart() && VR.XRBoot.Start())
+            {
+                var harmony = new HarmonyLib.Harmony(Guid);
+                VR.ComfortPatches.Apply(harmony);
+                Input.VirtualGamepad.Patch(harmony);
+                Input.ButtonIcons.Patch(harmony);
+                Input.VRBindings.Patch(harmony);
+                UI.ControlHints.Patch(harmony);
+                Hands.HandRig.Patch(harmony);
+                Hands.TwoHand.Patch(harmony);
+                Hands.GunRecoil.Patch(harmony);
+                Hands.BarrelAssist.Patch(harmony);
+                Hands.WristGear.Patch(harmony);
+                Hands.AmuletStow.Patch(harmony);
+                UI.InventoryPointer.Patch(harmony);
+                // The game's render features, looked up by name: a game update that renames one must not stop the
+                // patches and components after this line.
+                try { UI.VRUI.Patch(harmony); }
+                catch (System.Exception e) { Log.LogWarning("VR UI: the game's render passes could not be patched (" + e.GetType().Name + ": " + e.Message + "); the sky can show as blocks on the UI panel."); }
+                Hands.Throwing.Patch(harmony);
+                VR.BodyFollow.Patch(harmony);
+                VR.EnemyReactions.Patch(harmony);
+                Hands.GunWall.Patch(harmony);
+                VR.LadderClimb.Patch(harmony);
+                Host.AddComponent<VR.HeadRig>();
+                Host.AddComponent<VR.BodyFollow>();
+                Host.AddComponent<Input.VirtualGamepad>();
+                Host.AddComponent<Input.ButtonIcons>();
+                Host.AddComponent<Input.VRBindings>();
+                Host.AddComponent<UI.ControlHints>();
+                Host.AddComponent<UI.VRUI>();
+                Host.AddComponent<VR.Cinema>();
+                Host.AddComponent<VR.ViewOverlays>();
+                Host.AddComponent<VR.ScreenEffects>();
+                Host.AddComponent<UI.VRMenu>();
+                Host.AddComponent<UI.InventoryPointer>();
+                Host.AddComponent<UI.LaserPointer>();
+                Host.AddComponent<Hands.HandRig>();
+                Host.AddComponent<Hands.TwoHand>();
+                Host.AddComponent<Hands.CharmPull>();
+                Host.AddComponent<Hands.BarrelAssist>();
+                Host.AddComponent<Hands.Throwing>();
+                Host.AddComponent<Hands.GunWall>();
+                Host.AddComponent<Hands.HandPush>();
+                Host.AddComponent<Hands.WristGear>();
+                Host.AddComponent<Hands.Rosary>();
+                Host.AddComponent<UI.BodyHud>();
+                Host.AddComponent<UI.AimDot>();
+                Host.AddComponent<VR.EnemyReactions>(); // after HeadRig: reads the barrel once the hands are placed
+                Host.AddComponent<VR.LadderClimb>();
+                Host.AddComponent<VR.CleanFrame>();
+                Host.AddComponent<VR.SpectatorView>();
+                if (VRConfig.RecordSessions.Value) Host.AddComponent<Dev.SessionRecorder>();
+            }
+            else
+                Log.LogInfo("Playing flat (SteamVR not running, or StartInVR = Never).");
+        }
+    }
+}

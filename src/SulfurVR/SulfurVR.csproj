@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The VR mod (BepInEx 5 plugin). Game assemblies are publicized at build time so private members can be used. -->
+  <PropertyGroup>
+    <AssemblyName>SulfurVR</AssemblyName>
+    <RootNamespace>SulfurVR</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
+    <Reference Include="PerfectRandom.Sulfur.Core" HintPath="$(SulfurManaged)\PerfectRandom.Sulfur.Core.dll" Private="false" Publicize="true" />
+    <Reference Include="PerfectRandom.Sulfur.Gameplay" HintPath="$(SulfurManaged)\PerfectRandom.Sulfur.Gameplay.dll" Private="false" Publicize="true" />
+    <Reference Include="CharacterMovementFundamentals" HintPath="$(SulfurManaged)\CharacterMovementFundamentals.dll" Private="false" Publicize="true" />
+    <Reference Include="EZCameraShake" HintPath="$(SulfurManaged)\EZCameraShake.dll" Private="false" Publicize="true" />
+    <!-- NodeCanvas (the game's dialogues): where an amulet choice leads (Hands.AmuletStow) -->
+    <Reference Include="ParadoxNotion" HintPath="$(SulfurManaged)\ParadoxNotion.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(SulfurManaged)\Unity.InputSystem.dll" Private="false" />
+    <Reference Include="Unity.Addressables" HintPath="$(SulfurManaged)\Unity.Addressables.dll" Private="false" />
+    <Reference Include="Unity.ResourceManager" HintPath="$(SulfurManaged)\Unity.ResourceManager.dll" Private="false" />
+    <Reference Include="Unity.RenderPipelines.Core.Runtime" HintPath="$(SulfurManaged)\Unity.RenderPipelines.Core.Runtime.dll" Private="false" />
+    <Reference Include="Unity.RenderPipelines.Universal.Runtime" HintPath="$(SulfurManaged)\Unity.RenderPipelines.Universal.Runtime.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(SulfurManaged)\Unity.TextMeshPro.dll" Private="false" />
+    <!-- float3 in the game's projectile system (thrown knives) -->
+    <Reference Include="Unity.Mathematics" HintPath="$(SulfurManaged)\Unity.Mathematics.dll" Private="false" />
+    <!-- the game's collider-to-material map (bullets go through water and some grass): gun wall check -->
+    <Reference Include="Unity.Collections" HintPath="$(SulfurManaged)\Unity.Collections.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(SulfurManaged)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(SulfurManaged)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(SulfurManaged)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(SulfurManaged)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(SulfurManaged)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AnimationModule" HintPath="$(SulfurManaged)\UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AudioModule" HintPath="$(SulfurManaged)\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(SulfurManaged)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(SulfurManaged)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(SulfurManaged)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(SulfurManaged)\UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="UnityEngine.SubsystemsModule" HintPath="$(SulfurManaged)\UnityEngine.SubsystemsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.XRModule" HintPath="$(SulfurManaged)\UnityEngine.XRModule.dll" Private="false" />
+    <Reference Include="UnityEngine.VRModule" HintPath="$(SulfurManaged)\UnityEngine.VRModule.dll" Private="false" />
+    <!-- Valve's OpenVR XR plugin and Unity XR Management (third-party binaries, kept in lib/xr, installed with the mod) -->
+    <Reference Include="Unity.XR.Management" HintPath="$(MSBuildThisFileDirectory)..\..\lib\xr\managed\Unity.XR.Management.dll" Private="false" />
+    <Reference Include="Unity.XR.OpenVR" HintPath="$(MSBuildThisFileDirectory)..\..\lib\xr\managed\Unity.XR.OpenVR.dll" Private="false" />
+  </ItemGroup>
+</Project>

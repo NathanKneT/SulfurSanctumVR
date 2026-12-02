@@ -1,0 +1,20 @@
+<Project>
+  <!-- Shared build settings. The game path can be overridden: dotnet build -p:SulfurDir="D:\Games\SULFUR" -->
+  <PropertyGroup>
+    <SulfurVRVersion>0.0.1</SulfurVRVersion>
+    <SulfurDir Condition="'$(SulfurDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\SULFUR</SulfurDir>
+    <SulfurManaged>$(SulfurDir)\Sulfur_Data\Managed</SulfurManaged>
+    <!-- BepInEx 5.4.23.5 kept in lib/ (not committed) so the build does not depend on the game's install state -->
+    <BepInExCore>$(MSBuildThisFileDirectory)lib\BepInEx\core</BepInExCore>
+
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version>$(SulfurVRVersion)</Version>
+    <!-- no local paths in the binaries -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+</Project>

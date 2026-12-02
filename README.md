@@ -1,0 +1,53 @@
+# SULFUR: Sanctum VR
+
+A VR mod for [SULFUR](https://store.steampowered.com/app/2124120/SULFUR/) on SteamVR. Motion controls, real hands, and the whole game playable in the headset.
+
+<p align="center">
+  <img src="docs/media/dual-pistols.gif" width="49%" alt="Dual pistols" />
+  <img src="docs/media/katana-barrel.gif" width="49%" alt="Katana through a barrel" />
+</p>
+<p align="center">
+  <img src="docs/media/rosary.gif" width="49%" alt="Rosary weapon wheel" />
+  <img src="docs/media/molotov.gif" width="49%" alt="Throwing a molotov" />
+</p>
+
+> **0.4.0, early version.** It's playable from start to end, but expect bugs and visual glitches here and there. Tested on PS VR2 only so far. If something breaks, open an [issue](https://github.com/NathanKneT/SulfurSanctumVR/issues) with your headset and what happened.
+
+## What you get
+
+- Guns in your hands: dual pistols, two-handed grip on long guns, recoil in the hand (no camera shake)
+- Swing blades, throw grenades, knives and bottles by hand, push stuff around
+- A rosary on your wrist to switch weapons
+- The amulet on a chain on your other hand, health and coins on a bracer
+- Reach into the inventory and drop oils and scrolls straight onto your gun
+- Cutscenes on a curved screen, comfort presets, left-handed mode
+- VR Options and a Controls page in the pause menu
+- Spectator camera for recording (`F8`, clean frame with `F2`)
+
+## Install
+
+1. Download `SulfurVR-v0.4.0.zip` from [Releases](https://github.com/NathanKneT/SulfurSanctumVR/releases/latest) and extract it anywhere.
+2. Run `INSTALL.bat`. It finds SULFUR in your Steam libraries and installs BepInEx 5 and the mod.
+3. Start SteamVR, then SULFUR.
+
+If SteamVR isn't running, the game starts flat as usual. `UNINSTALL.bat` removes everything, your saves are never touched.
+
+## Headsets
+
+| Headset | Status |
+|---|---|
+| PS VR2 (PC adapter) | Tested |
+| Quest 2 / 3 / 3S, Rift | Bindings included, untested |
+| Valve Index | Bindings included, untested |
+| Pico 4 | Bindings included, untested |
+| Steam Frame | Bindings included, untested |
+
+The Controls page opens on your first VR launch, and stays in Pause > VR Options > Controls.
+
+## Building
+
+.NET SDK and a SULFUR install with BepInEx 5. `dotnet build SulfurVR.sln -c Release` (`-p:SulfurDir="<game folder>"` if it's not in the default Steam path).
+
+## License
+
+MIT. Fan-made, not affiliated with Perfect Random. You need your own copy of SULFUR.

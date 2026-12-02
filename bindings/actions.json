@@ -1,0 +1,264 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "playstation_vr2_sense",
+      "binding_url": "bindings_playstation_vr2_sense.json"
+    },
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings_knuckles.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    },
+    {
+      "controller_type": "pico_controller",
+      "binding_url": "bindings_pico_controller.json"
+    },
+    {
+      "controller_type": "frame_controller",
+      "binding_url": "bindings_frame_controller.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/main/in/move",
+      "type": "vector2",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/turn",
+      "type": "vector2",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/fire",
+      "type": "vector1",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/aim",
+      "type": "vector1",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/interact",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/reload",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/jump",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/crouch",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/inventory",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/drop",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/weaponwheel",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/sprint",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/menu",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/recenter",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/gripleft",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/gripright",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/clickleft",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/clickright",
+      "type": "boolean",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/poseleft",
+      "type": "pose",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/poseright",
+      "type": "pose",
+      "requirement": "suggested"
+    },
+    {
+      "name": "/actions/main/in/skeletonleft",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/left"
+    },
+    {
+      "name": "/actions/main/in/skeletonright",
+      "type": "skeleton",
+      "skeleton": "/skeleton/hand/right"
+    },
+    {
+      "name": "/actions/main/in/thumbleft",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/thumbright",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/indexleft",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/indexright",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/middleleft",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/middleright",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/squeezeleft",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/in/squeezeright",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/main/out/hapticleft",
+      "type": "vibration"
+    },
+    {
+      "name": "/actions/main/out/hapticright",
+      "type": "vibration"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/main",
+      "usage": "single"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/main": "SULFUR",
+      "/actions/main/in/move": "Move",
+      "/actions/main/in/turn": "Turn (left/right); push up and hold: weapon rosary",
+      "/actions/main/in/fire": "Fire",
+      "/actions/main/in/aim": "Aim / alternate fire",
+      "/actions/main/in/interact": "Interact, pick up, reload / confirm in menus",
+      "/actions/main/in/reload": "Reload (also on interact)",
+      "/actions/main/in/jump": "Jump / back in menus",
+      "/actions/main/in/crouch": "Crouch / sort the inventory",
+      "/actions/main/in/inventory": "Inventory (open and close)",
+      "/actions/main/in/drop": "Inventory: throw the item away",
+      "/actions/main/in/weaponwheel": "Weapon rosary (also: turning stick pushed up)",
+      "/actions/main/in/sprint": "Sprint",
+      "/actions/main/in/menu": "Pause menu",
+      "/actions/main/in/recenter": "Recenter view",
+      "/actions/main/in/gripleft": "Grip (left hand): the amulet, or melee with a left weapon hand",
+      "/actions/main/in/gripright": "Grip (right hand): melee, the blade in the weapon hand (or the amulet with a left weapon hand)",
+      "/actions/main/in/clickleft": "Menu pointer click (left hand)",
+      "/actions/main/in/clickright": "Menu pointer click (right hand)",
+      "/actions/main/in/poseleft": "Left hand",
+      "/actions/main/in/poseright": "Right hand",
+      "/actions/main/out/hapticleft": "Left vibration",
+      "/actions/main/out/hapticright": "Right vibration",
+      "/actions/main/in/skeletonleft": "Left hand (fingers)",
+      "/actions/main/in/skeletonright": "Right hand (fingers)",
+      "/actions/main/in/thumbleft": "Left thumb on a button",
+      "/actions/main/in/thumbright": "Right thumb on a button",
+      "/actions/main/in/indexleft": "Left index on its trigger",
+      "/actions/main/in/indexright": "Right index on its trigger",
+      "/actions/main/in/middleleft": "Left middle finger on the grip",
+      "/actions/main/in/middleright": "Right middle finger on the grip",
+      "/actions/main/in/squeezeleft": "Left grip squeeze (fingers)",
+      "/actions/main/in/squeezeright": "Right grip squeeze (fingers)"
+    },
+    {
+      "language_tag": "fr_FR",
+      "/actions/main": "SULFUR",
+      "/actions/main/in/move": "Se déplacer",
+      "/actions/main/in/turn": "Tourner (gauche/droite) ; pousser vers le haut et garder : chapelet des armes",
+      "/actions/main/in/fire": "Tirer",
+      "/actions/main/in/aim": "Viser / tir secondaire",
+      "/actions/main/in/interact": "Interagir, ramasser, recharger / valider dans les menus",
+      "/actions/main/in/reload": "Recharger (aussi sur interagir)",
+      "/actions/main/in/jump": "Sauter / retour dans les menus",
+      "/actions/main/in/crouch": "S'accroupir / trier l'inventaire",
+      "/actions/main/in/inventory": "Inventaire (ouvrir et fermer)",
+      "/actions/main/in/drop": "Inventaire : jeter l'objet",
+      "/actions/main/in/weaponwheel": "Chapelet des armes (aussi : stick de rotation vers le haut)",
+      "/actions/main/in/sprint": "Courir",
+      "/actions/main/in/menu": "Menu pause",
+      "/actions/main/in/recenter": "Recentrer la vue",
+      "/actions/main/in/gripleft": "Poignée gauche : l'amulette, ou corps à corps pour une main d'arme gauche",
+      "/actions/main/in/gripright": "Poignée droite : corps à corps, la lame dans la main de l'arme (ou l'amulette pour une main d'arme gauche)",
+      "/actions/main/in/clickleft": "Clic du pointeur (main gauche)",
+      "/actions/main/in/clickright": "Clic du pointeur (main droite)",
+      "/actions/main/in/poseleft": "Main gauche",
+      "/actions/main/in/poseright": "Main droite",
+      "/actions/main/out/hapticleft": "Vibration gauche",
+      "/actions/main/out/hapticright": "Vibration droite",
+      "/actions/main/in/skeletonleft": "Main gauche (doigts)",
+      "/actions/main/in/skeletonright": "Main droite (doigts)",
+      "/actions/main/in/thumbleft": "Pouce gauche sur un bouton",
+      "/actions/main/in/thumbright": "Pouce droit sur un bouton",
+      "/actions/main/in/indexleft": "Index gauche sur sa gâchette",
+      "/actions/main/in/indexright": "Index droit sur sa gâchette",
+      "/actions/main/in/middleleft": "Majeur gauche sur le grip",
+      "/actions/main/in/middleright": "Majeur droit sur le grip",
+      "/actions/main/in/squeezeleft": "Grip gauche serré (doigts)",
+      "/actions/main/in/squeezeright": "Grip droit serré (doigts)"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using Unity.XR.OpenVR;
+using UnityEngine;
+using UnityEngine.XR;
+
+namespace SulfurVR.VR
+{
+    // Starts VR through Unity's XR SDK with Valve's OpenVR XR plugin (the subsystem manifest, the native
+    // XRSDKOpenVR.dll and StreamingAssets\SteamVR\OpenVRSettings.asset are installed into Sulfur_Data).
+    // No XR Management settings asset is needed: the loader is created and started directly, and the render
+    // pipeline finds the running display subsystem through SubsystemManager.
+    // Multi-pass rendering: the game's shaders are not built for single-pass instancing.
+    internal static class XRBoot
+    {
+        public static bool Active { get; private set; }
+        private static OpenVRLoader loader;
+
+        public static bool ShouldStart()
+        {
+            var args = Environment.GetCommandLineArgs();
+            if (args.Contains("--novr")) return false;
+            if (args.Contains("--vr") || Environment.GetEnvironmentVariable("SULFURVR_VR") == "1") return true;
+            switch (VRConfig.StartInVR.Value)
+            {
+                case StartMode.Always: return true;
+                case StartMode.Never: return false;
+                default: return Process.GetProcessesByName("vrserver").Length > 0;
+            }
+        }
+
+        public static bool Start()
+        {
+            try
+            {
+                var settings = OpenVRSettings.GetSettings();
+                settings.StereoRenderingMode = OpenVRSettings.StereoRenderingModes.MultiPass;
+                settings.InitializationType = OpenVRSettings.InitializationTypes.Scene;
+
+                loader = ScriptableObject.CreateInstance<OpenVRLoader>();
+                if (!loader.Initialize()) { Plugin.Log.LogError("OpenVR XR loader failed to initialize: staying flat."); return false; }
+                if (!loader.Start()) { Plugin.Log.LogError("OpenVR XR loader failed to start: staying flat."); return false; }
+
+                XRDisplaySubsystem display = loader.displaySubsystem;
+                Active = display != null && display.running;
+                Plugin.Log.LogInfo($"VR started: display running {display?.running}, eye texture {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, " +
+                                   $"refresh {(display != null && display.TryGetDisplayRefreshRate(out float hz) ? hz : 0):0} Hz, device {XRSettings.loadedDeviceName}.");
+                if (Active)
+                {
+                    // The headset paces the game: no monitor vsync, no frame cap.
+                    QualitySettings.vSyncCount = 0;
+                    Application.targetFrameRate = -1;
+                    // In the headset the desktop window often loses focus: keep running and keep reading input.
+                    Application.runInBackground = true;
+            ApplyRenderScale();
+            // Each eye is its own camera in multi-pass, and picks its own level of detail: near a switch distance one
+            // eye drew another model than the other. Switch further away (the game runs at a quarter of the GPU budget).
+            QualitySettings.lodBias = Mathf.Max(QualitySettings.lodBias, 1f) * 2.5f;
+                    UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+                }
+                return Active;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("VR start failed: " + e);
+                return false;
+            }
+        }
+
+        /// <summary>Render quality: the eye textures' size, times SteamVR's. Fourth headset test: in the menu the GPU took
+        /// 7 to 8.7 ms a frame, at the limit of the PS VR2's 8.3 ms at 120 Hz, and SteamVR dropped to 60 Hz with
+        /// reprojection, so the hands (and anything moving) stuttered.</summary>
+        public static void ApplyRenderScale()
+        {
+            float s = Mathf.Clamp(VRConfig.RenderScale.Value, 0.5f, 1.2f);
+            XRSettings.eyeTextureResolutionScale = s;
+            Plugin.Log.LogInfo($"Render scale {s:0.00}: eye textures {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}.");
+        }
+    }
+}
