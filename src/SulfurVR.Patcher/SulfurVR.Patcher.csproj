@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BepInEx preloader patcher, for mod-manager installs. Mod managers install into BepInEx only, so
+       this copies the OpenVR XR files the mod needs into Sulfur_Data before Unity reads them. -->
+  <PropertyGroup>
+    <AssemblyName>SulfurVR.Patcher</AssemblyName>
+    <RootNamespace>SulfurVR.Patcher</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
+    <Reference Include="Mono.Cecil" HintPath="$(BepInExCore)\Mono.Cecil.dll" Private="false" />
+  </ItemGroup>
+</Project>
