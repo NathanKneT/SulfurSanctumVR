@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest something for the mod
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What you'd like and how it would feel in VR.
+    validations:
+      required: true

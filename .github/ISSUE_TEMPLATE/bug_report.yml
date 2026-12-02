@@ -1,0 +1,53 @@
+name: Bug report
+description: Something broke or looks wrong in VR
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. A log and a short clip or screenshot help a lot.
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      placeholder: "0.4.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: headset
+    attributes:
+      label: Headset
+      options:
+        - PS VR2 (PC adapter)
+        - Quest 2 / 3 / 3S (Link, Air Link, Virtual Desktop...)
+        - Rift
+        - Valve Index
+        - Pico 4
+        - Steam Frame
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      placeholder: |
+        1. Start a run
+        2. Pick up a shotgun
+        3. ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Drag and drop `BepInEx\LogOutput.log` from your SULFUR folder here.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, clips, other mods installed, left-handed mode, etc.
