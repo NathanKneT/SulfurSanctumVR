@@ -1202,6 +1202,7 @@ namespace SulfurVR.Hands
             // The palm sits off the controller by a fixed offset in its frame (the free hand turns with the weapon hand
             // here): one correction puts the palm itself on the point.
             if (Palm(!lh, out Vector3 palm)) FakeSupportLocal -= inv * (palm - point);
+            if (what == null) return; // moved every frame by a test (MowlockHands): not logged
             Plugin.Log.LogInfo($"[twohand] fake free hand {what}, its controller {FakeSupportLocal.Value * 100f:F0} cm from the weapon hand's (in its frame).");
         }
 
@@ -1852,7 +1853,8 @@ namespace SulfurVR.Hands
                         checkFwd = DualAimFrame(sw, WeaponSide.Right) * Vector3.forward;
                     }
                 }
-                bool away = w.OnWrist ? false
+                // The Mowlock's cord handle is pulled away from the gun by the free hand (MowlockHands): never a stray.
+                bool away = w.OnWrist || MowlockHands.IsHandle(r) ? false
                           : inPalm ? !w.InHand && !KeptNames.Contains(w.Key)
                           : checkDist > StrayReach * k && fromEyes < NearEyes && Vector3.Dot(w.B.center - checkWrist, checkFwd) < 0f;
                 w.Hits = away ? w.Hits + 1 : 0;
@@ -2016,16 +2018,16 @@ namespace SulfurVR.Hands
 
         // The blade in the own weapon hand, like every weapon (the game holds its quick-melee wakizashi in the left
         // hand, but only one item is ever out: the gun is put away meanwhile). Held like a VR sword: the hilt in the
-        // palm, the blade out of the thumb side, leaning forward. No canned swing: the player swings, and a fast swing
-        // strikes (VirtualGamepad).
+        // palm, the blade out of the thumb side, leaning forward. No canned swing: the player swings, and a real swing
+        // of the blade is what hits (BladeHits) and strikes (VirtualGamepad).
         private void PlaceBlade(bool lh)
         {
             bool left = lh;
             Glove g = left ? own.Left : own.Right;
             if (!g.Frame(left, out Vector3 f, out Vector3 s, out Vector3 n, out float L)) return;
-            // Carried by the own glove, not the item's animated one: the game finds what the blade hits from where the
-            // blade (and its damage box) is during the item's animation, which played the swing in front of the
-            // camera (third headset test: strikes went ahead, not where the hand swung).
+            // Carried by the own glove, not the item's animated one, which played the swing in front of the camera
+            // (third headset test: strikes went ahead, not where the hand swung). The hits follow this blade's path
+            // (BladeHits), not the game's animation window.
             if (blade.parent != g.Wrist) blade.SetParent(g.Wrist, true);
             Vector3 palm = g.Wrist.position + f * (0.5f * L) - n * (0.16f * L);
             Vector3 along = (s * 0.85f + f * 0.5f).normalized;

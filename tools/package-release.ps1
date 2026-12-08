@@ -38,7 +38,7 @@ if ($vrConfigCs -match 'RecordSessions\s*=\s*cfg\.Bind\("Dev",\s*"RecordSessions
 
 # 3. Build Release.
 if (-not $NoBuild) {
-    & dotnet build (Join-Path $repo 'SulfurVR.sln') -c Release -nologo -v q
+    & dotnet build (Join-Path $repo 'SulfurVR.sln') -c Release -nologo -v q --no-incremental
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 }
 

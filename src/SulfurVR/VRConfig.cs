@@ -13,6 +13,7 @@ namespace SulfurVR
     internal enum WeaponHand { Right, Left }
     internal enum HudMode { Wrist, Panel }
     internal enum AimHelper { Dot, Laser, Off }
+    internal enum InteractFrom { FreeHand, WeaponHand, Head }
 
     // BepInEx\config\NathanKneT.SulfurVR.cfg. The in-game VR menu (pause menu and main menu, "VR Options") edits the
     // same entries; BepInEx saves the file on every change.
@@ -29,13 +30,14 @@ namespace SulfurVR
         public static ConfigEntry<EffectsLevel> ScreenEffects;
         public static ConfigEntry<HapticsLevel> Haptics;
         public static ConfigEntry<WeaponHand> DominantHand;
+        public static ConfigEntry<InteractFrom> InteractWith;
         public static ConfigEntry<float> GripPitch, HandSize, GripForward, GripUp, GripRight, RenderScale;
         public static ConfigEntry<int> ConfigVersion;
         public static ConfigEntry<HudMode> Hud;
         public static ConfigEntry<bool> RecordSessions, PhysicalCrouch, ResetHandStrays;
         public static ConfigEntry<AimHelper> AimHelp;
         public static ConfigEntry<float> ThrowFullSpeed, ThrowAimAssist;
-        public static ConfigEntry<bool> HandPush, TwoHandedHold;
+        public static ConfigEntry<bool> HandPush, TwoHandedHold, MowlockRipCord;
         public static ConfigEntry<float> RecoilStrength, AimAssist;
         public static ConfigEntry<bool> InventoryHandGrab;
         public static ConfigEntry<float> InventoryReach;
@@ -90,6 +92,11 @@ namespace SulfurVR
                 "and it is the game's own aiming (tighter spread, slower walk, half the recoil); on a pistol or a revolver the " +
                 "free hand only rests on it, with no effect on the shot. Every gun still works with one hand. Off: the free " +
                 "grip near the gun is the amulet's, as everywhere else.");
+            MowlockRipCord = cfg.Bind("Body", "MowlockRipCord", true,
+                "The Ripox Mowlock's motor starts like a lawnmower: grab the cord handle on its front with the free hand " +
+                "(its grip, L1 on PS VR2) and yank it away. A slow pull only sputters. The trigger pressed twice, or 4 " +
+                "seconds, starts it anyway. Off: the motor starts by itself when drawn, as on a flat screen. Either way, the " +
+                "free hand on the spinning cylinder slows it, stops it or pushes it.");
             RecoilStrength = cfg.Bind("Body", "RecoilStrength", 1f,
                 "How hard guns kick up in the hand when they fire (the view never moves). 1 = 70% of what the game lifts the " +
                 "view on a flat screen, 0 = no kick (0 to 2). Both hands on a two-handed gun halve it.");
@@ -99,6 +106,10 @@ namespace SulfurVR
                 "line. 1 = soft, 0 = off, up to 2. In VR it replaces the game's own aim assist settings.");
             DominantHand = cfg.Bind("Body", "DominantHand", WeaponHand.Right,
                 "The hand that holds the weapons. Left also swaps the sticks (move on the right stick, turn on the left).");
+            InteractWith = cfg.Bind("Hands", "InteractWith", InteractFrom.FreeHand,
+                "What picks things up, opens and talks: point at it with the free hand (FreeHand, the default) or the weapon " +
+                "hand (WeaponHand) and press interact; anything right next to that hand works too. With that hand lowered (at the " +
+                "side, pointing at the floor), or Head: where you look.");
             GripPitch = cfg.Bind("Hands", "GripPitch", 43f,
                 "Angle between the controller's forward axis and the aim, in degrees (raise it if guns point too high). " +
                 "43 is what a PS VR2 Sense needed in a real session.");

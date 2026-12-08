@@ -503,7 +503,7 @@ namespace SulfurVR.UI
         public void Reset() { Ratio = 1f; hit = null; heldUntil = -1f; }
 
         // The level (GameManager.geometryLayer) and the still things in it, as the game names their layers.
-        private static int Mask(GameManager gm)
+        internal static int Mask(GameManager gm)
         {
             if (gm == maskFor) return mask;
             maskFor = gm;
@@ -526,7 +526,7 @@ namespace SulfurVR.UI
             return m;
         }
 
-        private static bool Own(Collider c, Player p)
+        internal static bool Own(Collider c, Player p)
         {
             if (p == null) return false;
             Transform t = c.transform;

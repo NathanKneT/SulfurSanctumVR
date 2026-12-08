@@ -69,6 +69,9 @@ namespace SulfurVR.Hands
         /// <summary>Test runs: a fake free grip press this frame (twohand grip, zone): the amulet sees it as a real one.</summary>
         internal static bool FakeGripPressed { get; private set; }
         private static float fakeGripUntil;
+        /// <summary>Test runs: the fake free grip held by twohand grip/zone now (MowlockHands sees it too, so a press at the
+        /// Mowlock's front takes the cord as a real one would).</summary>
+        internal static bool FakeGripHeld => HandRig.FakeHands && HandRig.FakeSupportLocal.HasValue && !FakeSupport && Time.unscaledTime < fakeGripUntil;
         private static bool fakePut;
 
         private const float TakeRadius = 0.16f, NearRadius = 0.22f, ZoneMargin = 0.12f, ZoneLeave = 0.17f;
@@ -131,7 +134,8 @@ namespace SulfurVR.Hands
             if (hidden && HandRig.FakeSupportLocal.HasValue) HandRig.FakeSupportLocal = null;
             if (FakeSupport && gun && !HandRig.FakeSupportLocal.HasValue && HandRig.SupportPoint(out Vector3 fs, out _)) HandRig.SetFakeSupport(fs);
             // A fake hand put for a press goes back to its own place a moment after the press.
-            if (!FakeSupport && !fakePut && HandRig.FakeSupportLocal.HasValue && now >= fakeGripUntil + 0.3f) HandRig.FakeSupportLocal = null;
+            // (Not while a Mowlock test moves the fake free hand itself.)
+            if (!FakeSupport && !fakePut && !MowlockHands.FakeActive && HandRig.FakeSupportLocal.HasValue && now >= fakeGripUntil + 0.3f) HandRig.FakeSupportLocal = null;
             bool fresh = FreeFresh(lh);
             if (fresh) staleSince = -1f; else if (staleSince < 0f) staleSince = now;
             if (gun) gunGoneSince = -1f; else if (gunGoneSince < 0f) gunGoneSince = now;
@@ -176,6 +180,10 @@ namespace SulfurVR.Hands
                 return;
             }
 
+            // The Mowlock's motor not started yet: its front is the cord handle, and the free grip there pulls the cord
+            // (MowlockHands), it does not take the gun.
+            if (MowlockHands.EatsGrip) { pending = false; return; }
+
             if (pressed && gun)
             {
                 if (dist < TakeRadius && fresh) { Take(lh, dist, false); return; }
@@ -195,7 +203,9 @@ namespace SulfurVR.Hands
         }
 
         /// <summary>The free hand's grip press is the gun's (holding it, near it, or reaching for its front): never the amulet.</summary>
-        public static bool EatsGrip => Holding || NearGun || pending;
+        public static bool EatsGrip => Holding || NearGun || pending || MowlockHands.EatsGrip;
+        /// <summary>A free grip press near the gun waits to become a two-hand take (MowlockHands keeps its hand off the cylinder).</summary>
+        internal static bool Pending => pending;
 
         private static string Cm(float m) => m > 900f ? "far" : $"{m * 100f:0} cm";
 
@@ -283,7 +293,7 @@ namespace SulfurVR.Hands
             point = default;
             strength = 0f;
             ready = false;
-            if (Holding || lastUi || Time.frameCount - tickFrame > 1 || SteamVRInput.DashboardOpen) return false;
+            if (Holding || MowlockHands.Grabbed || lastUi || Time.frameCount - tickFrame > 1 || SteamVRInput.DashboardOpen) return false;
             if (!VRConfig.TwoHandedHold.Value || !HandRig.HoldsGun || HandRig.IsDual || GunHidden() || VR.Cinema.Active || UI.VRUI.MenuOpen) return false;
             bool lh = VRConfig.LeftHanded;
             if (!FreeFresh(lh) || !HandRig.SupportPoint(out point, out bool game) || !HandRig.Palm(!lh, out Vector3 palm)) return false;

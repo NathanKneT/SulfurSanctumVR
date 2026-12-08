@@ -174,7 +174,11 @@ namespace SulfurVR.UI
                     return ("Move", VRConfig.MoveDirection.Value == MoveDirection.Head ? "Toward where you look." : "Toward where this hand points.");
                 case Place.Lower:
                     if (c.Left) return ("Inventory", VRConfig.InventoryHandGrab.Value ? "Inside: reach in, squeeze the grip on an item." : "Inside: point and pull the trigger.");
-                    return ("Interact, pick up, reload", "Menus: confirm.");
+                    // What interact takes is what the chosen hand points at (Hands.InteractReach).
+                    // Cross stays on the right controller: left-handed, that is the free hand.
+                    if (VRConfig.InteractWith.Value == InteractFrom.Head) return ("Interact, pick up, reload", "Look at it. Menus: confirm.");
+                    return ("Interact, pick up, reload", (VRConfig.InteractWith.Value == InteractFrom.WeaponHand) == weapon
+                        ? "Point this hand at it. Menus: confirm." : "Point the other hand at it. Menus: confirm.");
                 case Place.Upper:
                     return c.Left ? ("Discard", "In the inventory: throw the item away.") : ("Jump", "Menus: back.");
                 case Place.Click:

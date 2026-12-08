@@ -173,6 +173,24 @@ namespace SulfurVR.Hands
             return true;
         }
 
+        /// <summary>A skinned mesh's main bone and the box of the vertices it moves, in that bone's space (MowlockHands:
+        /// where the Mowlock's handle and cylinder are drawn).</summary>
+        internal static bool SkinBoneBox(SkinnedMeshRenderer s, out Transform bone, out Bounds box)
+        {
+            bone = null;
+            box = default;
+            var set = s != null ? BoxesOf(s.sharedMesh) : null;
+            var bones = s != null ? s.bones : null;
+            if (set == null || bones == null) return false;
+            int best = -1;
+            for (int b = 0; b < set.Count.Length && b < bones.Length; b++)
+                if (set.Count[b] > 0 && bones[b] != null && !IsHandBone(bones[b]) && (best < 0 || set.Count[b] > set.Count[best])) best = b;
+            if (best < 0) return false;
+            bone = bones[best];
+            box = set.Boxes[best];
+            return true;
+        }
+
         private static bool DominantBone(SkinnedMeshRenderer s, out Vector3 point, out string bone)
         {
             if (DominantBoneTransform(s, out Transform t, out point)) { bone = t.name; return true; }

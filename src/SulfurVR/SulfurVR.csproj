@@ -17,6 +17,9 @@
     <Reference Include="EZCameraShake" HintPath="$(SulfurManaged)\EZCameraShake.dll" Private="false" Publicize="true" />
     <!-- NodeCanvas (the game's dialogues): where an amulet choice leads (Hands.AmuletStow) -->
     <Reference Include="ParadoxNotion" HintPath="$(SulfurManaged)\ParadoxNotion.dll" Private="false" />
+    <!-- Sonity (the game's sound events): the Mowlock's own cord sounds, replayed when the hand pulls it (Hands.MowlockHands) -->
+    <Reference Include="Sonity.Public.Runtime" HintPath="$(SulfurManaged)\Sonity.Public.Runtime.dll" Private="false" />
+    <Reference Include="Sonity.Internal.Runtime" HintPath="$(SulfurManaged)\Sonity.Internal.Runtime.dll" Private="false" />
     <Reference Include="Unity.InputSystem" HintPath="$(SulfurManaged)\Unity.InputSystem.dll" Private="false" />
     <Reference Include="Unity.Addressables" HintPath="$(SulfurManaged)\Unity.Addressables.dll" Private="false" />
     <Reference Include="Unity.ResourceManager" HintPath="$(SulfurManaged)\Unity.ResourceManager.dll" Private="false" />

@@ -127,6 +127,9 @@ namespace SulfurVR.Input
             Vector2 move = sim && simMove != Vector2.zero ? simMove : moveIn;
             bool ui = UiMode();
             bool menu = UI.VRMenu.Open; // its own Back on B: the game must not see it
+            // The Mowlock's cord, pulled by the free hand (Hands.MowlockHands): first, so its grip is not the two-hand hold's.
+            try { Hands.MowlockHands.Tick(ui); }
+            catch (System.Exception e) { HookFailed("Mowlock cord", e); }
             // Both hands on the gun: taken and let go with the free grip, before the game reads its aim (Hands.TwoHand).
             try { Hands.TwoHand.Tick(ui); }
             catch (System.Exception e) { HookFailed("two-handed hold", e); }
@@ -161,6 +164,7 @@ namespace SulfurVR.Input
                 Hands.HandRig.ClearDualTriggers();
                 fire = simFireOn ? simFire : (lh ? trigL : trigR);
                 float aim = simAim ? 1f : (lh ? trigR : trigL);
+                if (Hands.MowlockHands.EatsAim) aim = 0f; // the free trigger holds the Mowlock's cylinder: no aiming
                 padLeft = ui ? 0f : aim;
                 padRight = ui ? 0f : fire;
             }
@@ -207,7 +211,7 @@ namespace SulfurVR.Input
             }
             else
             {
-                bool swing = SwingStrike(); // every frame, so the hand's speed is always current
+                bool swing = SwingStrike(); // a swing's strike, from a charged blade
                 s = s.WithButton(GamepadButton.South, SteamVRInput.Reload.Down || SteamVRInput.Interact.Down || Sim("reload") || Sim("interact"))
                      .WithButton(GamepadButton.East, SteamVRInput.Jump.Down || Sim("jump"))
                      .WithButton(GamepadButton.RightStick, SteamVRInput.Crouch.Down || Sim("crouch") || PhysicalCrouchPulse())
@@ -290,27 +294,19 @@ namespace SulfurVR.Input
             return Time.unscaledTime < amuletUntil;
         }
 
-        // Melee, arcade style: hold the melee button to draw the blade into the weapon hand; a fast swing of that hand
-        // strikes at once (the button is let go for a few frames, which is the game's strike), with a buzz. Held on,
-        // the blade comes back for the next swing. Letting go of the button strikes too, as in the game.
-        private Vector3 lastFree;
-        private float freeSpeed, strikeUntil, nextStrike;
-        private bool haveFree;
+        // Melee, arcade style: hold the melee button to draw the blade into the weapon hand; a real swing of the blade
+        // (Hands.BladeHits: its tip fast enough, followed in the body's frame) strikes at once if the game's blade is
+        // charged: the button is let go for a few frames, which is the game's strike, with a buzz. The hits themselves
+        // come from the blade's swing (BladeHits), not from the strike. Held on, the blade comes back for the next
+        // swing. Letting go of the button strikes too, as in the game.
+        private float strikeUntil;
 
         private bool SwingStrike()
         {
-            var h = VRConfig.LeftHanded ? SteamVRInput.LeftHand : SteamVRInput.RightHand;
-            float dt = Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
-            if (h.Valid)
-            {
-                if (haveFree) freeSpeed = Mathf.Lerp(freeSpeed, (h.Position - lastFree).magnitude / dt, 1f - Mathf.Exp(-dt / 0.04f));
-                lastFree = h.Position; haveFree = true;
-            }
             if (Time.unscaledTime < strikeUntil) return true;
-            if (Hands.HandRig.BladeOut && freeSpeed > 2.2f && Time.unscaledTime >= nextStrike)
+            if (Hands.BladeHits.TakeStrike())
             {
                 strikeUntil = Time.unscaledTime + 0.08f;
-                nextStrike = Time.unscaledTime + 0.45f;
                 SteamVRInput.Haptic(VRConfig.LeftHanded, 0.06f, 0.8f, 120f);
                 return true;
             }

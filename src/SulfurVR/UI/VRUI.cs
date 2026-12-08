@@ -97,6 +97,7 @@ namespace SulfurVR.UI
             RenderPipelineManager.endContextRendering += EndContext;
             SceneManager.sceneLoaded += OnSceneLoaded;
             Dev.DevCommands.Register("uicam", UiCamCommand);
+            Dev.DevCommands.Register("menuwall", MenuWallCommand);
 
             Plugin.Log.LogInfo($"VR UI: {Width}x{Height} texture, panel on layer {PanelLayer}, GPU resident drawer {ResidentDrawer()}.");
         }
@@ -765,6 +766,7 @@ namespace SulfurVR.UI
                 placed = false; // the next menu or HUD opens where the head looks then
                 wasInvPanel = InvPanelMode.None;
                 wasLoading = false;
+                NoMenuWall();
                 return;
             }
             Vector3 head = VR.HeadRig.HeadWorldPosition;
@@ -824,22 +826,154 @@ namespace SulfurVR.UI
             }
             Quaternion yaw = Quaternion.Euler(0f, panelYaw, 0f);
             Vector3 pos = head + yaw * new Vector3(0f, -drop, distance);
-            // Never inside a wall: closer when one is in the way, and smaller, so it looks the same size (fourth
-            // headset test: near walls the HUD sank into them and could not be read).
             Vector3 toPanel = pos - head;
             float far = toPanel.magnitude;
-            var gm = StaticInstance<GameManager>.Instance;
-            if (gm != null && far > 0.01f && Physics.Raycast(head, toPanel / far, out RaycastHit hit, far, gm.geometryLayer, QueryTriggerInteraction.Ignore))
+            if (MenuOpen && !loading)
             {
-                float near = Mathf.Max(0.3f, hit.distance - 0.06f);
-                pos = head + toPanel * (near / far);
-                width *= near / far;
+                float k = MenuWall(head, pos, width, far, invPanel);
+                pos = head + toPanel * k;
+                width *= k;
+            }
+            else
+            {
+                NoMenuWall();
+                // HUD: never inside a wall, closer when one is in the way, and smaller, so it looks the same size
+                // (fourth headset test: near walls the HUD sank into them and could not be read).
+                var gm = StaticInstance<GameManager>.Instance;
+                if (gm != null && far > 0.01f && Physics.Raycast(head, toPanel / far, out RaycastHit hit, far, gm.geometryLayer, QueryTriggerInteraction.Ignore))
+                {
+                    float near = Mathf.Max(0.3f, hit.distance - 0.06f);
+                    pos = head + toPanel * (near / far);
+                    width *= near / far;
+                }
             }
             Panel.position = pos;
             Panel.rotation = Quaternion.LookRotation(pos - head, Vector3.up);
             float s = width / Width;
             Panel.localScale = new Vector3(s, s, s);
         }
+
+        // A menu, the inventory or a dialogue never sinks into a wall or a prop (headset test, 4 December: the pause
+        // menu opened facing a wall or the cauldron went through them). The one ray to the panel's middle against the
+        // level only missed a wide panel's edges at an angle and every prop. Now the panel's whole face is checked: a
+        // grid of points over it (at most 40 cm apart: corners, edges, middle), each swept from the head with the HUD's
+        // eye-wide ball (WallPull: the level and its still things, crates, furniture, chests, doors; never a creature,
+        // the player, his gun or what he holds). The nearest hit, less a margin, sets the share of its distance the
+        // panel keeps; it comes nearer and as much smaller (the same size to the eye), never under MenuNear. It comes
+        // in at once (never lags inside), keeps the nearest spot for 0.2 s (no jitter along a wall), and goes back out
+        // in about a second. Nothing in the way: placed as before. Logged once per menu opening when it pulls in.
+        // What slips between the grid's rays (a post, a thin pillar, a wall's corner): the panel where the sweep put it
+        // is then tested as a thin box (same layers, same exclusions) and stepped nearer while it overlaps something,
+        // with the same come-in-at-once, hold, ease-out timing on its own.
+        private const float MenuNear = 0.3f, MenuGrid = 0.4f, SlabPad = 0.015f, SlabHold = 0.2f, SlabBack = 0.25f;
+        private const int SlabSteps = 10;
+        private readonly WallPull wall = new WallPull();
+        private static readonly Vector3[] wallPts = new Vector3[6 * 4];
+        private static readonly Collider[] slabHits = new Collider[16];
+        private string wallMode;
+        private bool wallLogged;
+        private int wallFrame = -1, wallPoints;
+        private Vector3 wallHead;
+        private float wallFar, wallWidth, wallK = 1f, slabK = 1f, slabHeldUntil = -1f;
+        private Collider slabBy;
+
+        private void NoMenuWall()
+        {
+            if (wallMode == null) return;
+            wall.Reset();
+            wallMode = null;
+            wallK = slabK = 1f;
+            slabBy = null;
+        }
+
+        private float MenuWall(Vector3 head, Vector3 pos, float width, float far, InvPanelMode invPanel)
+        {
+            string mode = invPanel == InvPanelMode.Reach ? "inventory (within reach)" : invPanel == InvPanelMode.Far ? "inventory (laser)"
+                        : VRMenu.Open ? "VR Options menu" : "menu";
+            if (!ReferenceEquals(mode, wallMode))
+            {
+                wall.Reset();
+                wallMode = mode; wallLogged = false; wallFrame = -1;
+                wallK = slabK = 1f; slabBy = null; slabHeldUntil = -1f;
+            }
+            if (far < 0.01f) return 1f;
+            // Place runs twice a frame (LateUpdate, then before rendering): the second, from about the same head,
+            // keeps the first one's result.
+            if (Time.frameCount == wallFrame && (head - wallHead).sqrMagnitude < 1e-4f) return wallK;
+            wallFrame = Time.frameCount;
+            wallHead = head;
+            wallFar = far;
+            wallWidth = width;
+            float height = width * Height / Width, minK = Mathf.Min(1f, MenuNear / far);
+            Quaternion rot = Quaternion.LookRotation(pos - head, Vector3.up);
+            Vector3 right = rot * Vector3.right, up = rot * Vector3.up;
+            int cols = Mathf.Clamp(Mathf.CeilToInt(width / MenuGrid), 2, 5), rows = Mathf.Clamp(Mathf.CeilToInt(height / MenuGrid), 2, 3);
+            int n = 0;
+            for (int i = 0; i <= cols; i++)
+                for (int j = 0; j <= rows; j++)
+                    wallPts[n++] = pos + right * (width * ((float)i / cols - 0.5f)) + up * (height * ((float)j / rows - 0.5f));
+            wallPoints = n;
+            float k = wall.Update(head, wallPts, n, minK);
+
+            float target = SlabClear(head, pos - head, rot, width, height, k, minK, out Collider by);
+            float now = Time.unscaledTime;
+            if (target <= slabK)
+            {
+                slabK = target;
+                if (target < 1f) slabBy = by;
+                slabHeldUntil = now + SlabHold;
+            }
+            else if (now >= slabHeldUntil)
+            {
+                slabK += (target - slabK) * (1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, 0.1f) / SlabBack));
+                if (target - slabK < 0.01f) { slabK = target; if (target >= 1f) slabBy = null; }
+            }
+            wallK = Mathf.Min(k, slabK);
+            if (wallK < 0.999f && !wallLogged)
+            {
+                wallLogged = true;
+                Plugin.Log.LogInfo("[menuwall] " + WallState());
+            }
+            return wallK;
+        }
+
+        // The panel as a thin box where the sweep put it (share k of its distance): 1 when it touches nothing; else
+        // stepped nearer (at most SlabSteps times, never under minK) until it does not, and what it touched.
+        private static float SlabClear(Vector3 head, Vector3 to, Quaternion rot, float width, float height, float k, float minK, out Collider by)
+        {
+            by = null;
+            var gm = StaticInstance<GameManager>.Instance;
+            if (gm == null) return 1f;
+            int mask = WallPull.Mask(gm);
+            var p = gm.PlayerScript;
+            float step = Mathf.Max(0.02f, (k - minK) / SlabSteps);
+            for (int s = 0; s <= SlabSteps; s++)
+            {
+                Vector3 half = new Vector3(width * k * 0.5f + SlabPad, height * k * 0.5f + SlabPad, SlabPad);
+                int m = Physics.OverlapBoxNonAlloc(head + to * k, half, slabHits, rot, mask, QueryTriggerInteraction.Ignore);
+                Collider touched = null;
+                for (int i = 0; i < m && touched == null; i++)
+                    if (slabHits[i] != null && !WallPull.Own(slabHits[i], p)) touched = slabHits[i];
+                if (touched == null) return s == 0 ? 1f : k;
+                by = touched;
+                if (k <= minK) break;
+                k = Mathf.Max(minK, k - step);
+            }
+            return minK;
+        }
+
+        // Built only for the log line and the dev command.
+        private string WallState()
+        {
+            if (wallMode == null) return "no menu open";
+            string why = slabK < wall.Ratio - 1e-4f
+                ? $"pulled in to {slabK * 100f:0}% of its distance by {(slabBy != null ? $"{slabBy.name} [{LayerMask.LayerToName(slabBy.gameObject.layer)}]" : "?")} (between the grid's rays, box test)"
+                : wall.Note;
+            return $"{wallMode}: {wallFar * wallK:0.00} m away ({wallFar:0.00} m wanted), {wallWidth * wallK:0.00} m wide, {wallPoints} points checked; {why}";
+        }
+
+        // Dev command "menuwall": where the menu panel is and what pulled it in (or "no menu open").
+        private string MenuWallCommand(string[] a) => "[menuwall] " + WallState();
 
         private enum InvPanelMode { None, Reach, Far }
         private bool wasLoading;
