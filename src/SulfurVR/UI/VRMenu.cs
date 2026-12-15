@@ -257,7 +257,7 @@ namespace SulfurVR.UI
                 d => { VRConfig.DominantHand.Value = VRConfig.DominantHand.Value == WeaponHand.Right ? WeaponHand.Left : WeaponHand.Right; });
             y -= step;
             Row(frame, rx, y, "Gun angle", () => $"{VRConfig.GripPitch.Value:0} degrees",
-                d => { VRConfig.GripPitch.Value = Mathf.Clamp(Mathf.Round(VRConfig.GripPitch.Value) + 2f * d, 0f, 70f); });
+                d => { VRConfig.GripPitch.Value = Mathf.Clamp(Mathf.Round(VRConfig.GripPitch.Value) + 2f * d, 0f, 100f); });
             y -= step;
             Row(frame, rx, y, "Vibration", () => VRConfig.Haptics.Value.ToString(),
                 d => { VRConfig.Haptics.Value = Step(VRConfig.Haptics.Value, d); });
@@ -286,7 +286,7 @@ namespace SulfurVR.UI
             // Credit: who made the mod and where to find it, on a small plate just under the frame (every page shows it).
             var plate = Box(rt, "Credit", new Vector2(0f, -500f), new Vector2(980f, 46f), Back);
             Text(plate, "Text", Vector2.zero, new Vector2(960f, 46f),
-                $"SULFUR: Sanctum VR {Plugin.Version}  ·  by NathanKneT  ·  github.com/NathanKneT", 24f, Dim, TextAlignmentOptions.Center);
+                $"SULFUR: Sanctum VR {Plugin.Version}  ·  by NathanKneT  ·  github.com/NathanKneT/SulfurSanctumVR", 24f, Dim, TextAlignmentOptions.Center);
             root.SetActive(false);
             Plugin.Log.LogInfo($"VR menu built (font {(font != null ? font.name : "TMP default")}, frame sprite {(buttonSprite != null ? buttonSprite.name : "none")}).");
         }
@@ -366,35 +366,50 @@ namespace SulfurVR.UI
             var page = Box(rt, "Weapons", Vector2.zero, new Vector2(1760f, 940f), Back);
             Text(page, "Title", new Vector2(0f, 405f), new Vector2(1400f, 80f), "WEAPONS", 58f, Gold, TextAlignmentOptions.Center);
             Text(page, "Hint", new Vector2(0f, 352f), new Vector2(1500f, 40f),
-                "How guns sit in the hands and find their mark. The view never moves with a gun.", 24f, Dim, TextAlignmentOptions.Center);
+                "How weapons sit in the hands and find their mark. The view never moves with a gun.", 24f, Dim, TextAlignmentOptions.Center);
 
-            // Four rows, each with its sentence under it (160 units a row).
-            var first = Row(page, 0f, 265f, "Two-handed hold", () => VRConfig.TwoHandedHold.Value ? "On" : "Off",
+            // Five lines of rows, each with its sentence under it (140 units a line; the two two-hand rows side by side share
+            // one, as do the aim helper and the scope view).
+            var first = Row(page, -440f, 300f, "Two-handed hold", () => VRConfig.TwoHandedHold.Value ? "On" : "Off",
                 d => { VRConfig.TwoHandedHold.Value = !VRConfig.TwoHandedHold.Value; });
-            Hint(page, "TwoHandHint", new Vector2(0f, 190f), new Vector2(1300f, 80f),
-                "On: the free hand's grip on a gun's front holds it: steadier and aimed on rifles, only a rest on pistols. " +
-                "Off: that grip only works the amulet.", 26f, Dim, TextAlignmentOptions.Center);
+            // Takes effect from the next grab (opening this menu lets go of the gun); the dev command switches it while braced.
+            var twoAim = Row(page, 440f, 300f, "Two-hand aim", () => VRConfig.TwoHandAim.Value == TwoHandAimMode.WeaponHand ? "Weapon hand" : "Both hands",
+                d => { VRConfig.TwoHandAim.Value = VRConfig.TwoHandAim.Value == TwoHandAimMode.WeaponHand ? TwoHandAimMode.BothHands : TwoHandAimMode.WeaponHand; });
+            Hint(page, "TwoHandHint", new Vector2(0f, 228f), new Vector2(1300f, 80f),
+                "The free hand's grip on a gun's front holds it (only a rest on pistols; off: the amulet's). On rifles both hands " +
+                "aim it, or the weapon hand alone, the front hand resting as with a stock.", 26f, Dim, TextAlignmentOptions.Center);
 
-            Row(page, 0f, 105f, "Recoil", () => VRConfig.RecoilStrength.Value <= 0f ? "Off" : $"{VRConfig.RecoilStrength.Value * 100f:0}%",
+            var recoil = Row(page, 0f, 160f, "Recoil", () => VRConfig.RecoilStrength.Value <= 0f ? "Off" : $"{VRConfig.RecoilStrength.Value * 100f:0}%",
                 d => { VRConfig.RecoilStrength.Value = Cycle(VRConfig.RecoilStrength.Value, new[] { 0f, 0.5f, 1f, 1.5f, 2f }, d); });
-            Hint(page, "RecoilHint", new Vector2(0f, 30f), new Vector2(1300f, 80f),
+            Hint(page, "RecoilHint", new Vector2(0f, 88f), new Vector2(1300f, 80f),
                 "How far each shot kicks the gun up in the hand: 100% is a bit gentler than the game's own kick, half of it with both hands on a rifle.",
                 26f, Dim, TextAlignmentOptions.Center);
 
-            Row(page, 0f, -55f, "Aim assist", () => VRConfig.AimAssist.Value <= 0f ? "Off" : $"{VRConfig.AimAssist.Value * 100f:0}%",
+            var assist = Row(page, 0f, 20f, "Aim assist", () => VRConfig.AimAssist.Value <= 0f ? "Off" : $"{VRConfig.AimAssist.Value * 100f:0}%",
                 d => { VRConfig.AimAssist.Value = Cycle(VRConfig.AimAssist.Value, new[] { 0f, 0.5f, 1f, 1.5f, 2f }, d); });
-            Hint(page, "AimAssistHint", new Vector2(0f, -130f), new Vector2(1300f, 80f),
+            Hint(page, "AimAssistHint", new Vector2(0f, -52f), new Vector2(1300f, 80f),
                 "Shots bend a little toward an enemy just off the barrel, more when aiming or with both hands on a rifle. The gun never moves. " +
                 "100% is soft; it replaces the game's own aim assist in VR.",
                 26f, Dim, TextAlignmentOptions.Center);
 
-            Row(page, 0f, -215f, "Aim helper", () => VRConfig.AimHelp.Value.ToString(),
+            // Side by side as the two-hand rows (the page has no sixth line), one sentence for both.
+            var helper = Row(page, -440f, -120f, "Aim helper", () => VRConfig.AimHelp.Value.ToString(),
                 d => { VRConfig.AimHelp.Value = Step(VRConfig.AimHelp.Value, d); });
-            Hint(page, "AimHelperHint", new Vector2(0f, -290f), new Vector2(1300f, 80f),
-                "Shows where the gun points: a gold dot on what it aims at, or a faint laser from the barrel. Off: nothing, " +
-                "the gun alone.", 26f, Dim, TextAlignmentOptions.Center);
+            var view = Row(page, 440f, -120f, "Scope view", () => $"{VRConfig.ScopeViewSize.Value:0} degrees",
+                d => { VRConfig.ScopeViewSize.Value = Cycle(VRConfig.ScopeViewSize.Value, new[] { 6f, 8f, 10f, 12f, 14f, 16f, 18f, 20f }, d); });
+            Hint(page, "AimHelperHint", new Vector2(0f, -192f), new Vector2(1300f, 80f),
+                "Aim helper: a gold dot on what the gun aims at, a faint laser from the barrel, or nothing. Scope view: how big " +
+                "a magnified scope's picture looks with the scope at your eye.", 26f, Dim, TextAlignmentOptions.Center);
 
-            MakeButton(page, "Back", new Vector2(0f, -405f), new Vector2(320f, 74f), "Back", 36f, () => ShowPage(null));
+            var melee = Row(page, 0f, -260f, "Melee", () => VRConfig.MeleeMode.Value == MeleeStyle.GameAnimation ? "Game animations" : "Free swings",
+                d => { VRConfig.MeleeMode.Value = Step(VRConfig.MeleeMode.Value, d); });
+            Hint(page, "MeleeHint", new Vector2(0f, -332f), new Vector2(1300f, 80f),
+                "Free swings: hold the grip and swing the blade yourself, every real swing strikes. Game animations: hold the grip, " +
+                "let go to strike with the game's own swing; the blade comes back to the hand.", 26f, Dim, TextAlignmentOptions.Center);
+
+            var back = MakeButton(page, "Back", new Vector2(0f, -412f), new Vector2(320f, 70f), "Back", 36f, () => ShowPage(null));
+            // The stick goes down the page in reading order (the automatic navigation skipped one row of each pair).
+            Chain(first, twoAim, recoil, assist, helper, view, melee, back);
             page.gameObject.SetActive(false);
             var open = MakeButton(frame, "WeaponsPage", new Vector2(660f, -405f), new Vector2(300f, 60f), "Weapons", 28f, () =>
             {
@@ -403,6 +418,20 @@ namespace SulfurVR.UI
             });
             pages.Add(page.gameObject);
             weaponsButton = open;
+        }
+
+        // Up and down through these, in this order and nowhere else (left and right: a row changes its value).
+        private static void Chain(params Selectable[] rows)
+        {
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var nav = rows[i].navigation;
+                nav.mode = Navigation.Mode.Explicit;
+                nav.selectOnUp = i > 0 ? rows[i - 1] : null;
+                nav.selectOnDown = i < rows.Length - 1 ? rows[i + 1] : null;
+                nav.selectOnLeft = nav.selectOnRight = null;
+                rows[i].navigation = nav;
+            }
         }
 
         // A sentence under a row, wrapped on two lines.

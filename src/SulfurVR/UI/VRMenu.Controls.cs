@@ -82,8 +82,11 @@ namespace SulfurVR.UI
             refreshers.Add(() => note.text = ControlsPlayStation ? "" :
                 "Quest, Rift, Pico: the menu button is on the left controller. Index: click the left trackpad. Steam Frame: X and Y are on the right.");
 
-            Row(page, 0f, -345f, "Button hints", () => VRConfig.ControlHints.Value ? "On" : "Off",
+            Row(page, -440f, -345f, "Button hints", () => VRConfig.ControlHints.Value ? "On" : "Off",
                 d => { VRConfig.ControlHints.Value = !VRConfig.ControlHints.Value; });
+            // Time while the rosary is open (Hands/RosarySlow.cs): right is slower.
+            Row(page, 440f, -345f, "Rosary slows time", () => VRConfig.RosarySlowMotion.Value >= 0.999f ? "Off" : $"{VRConfig.RosarySlowMotion.Value * 100f:0}% speed",
+                d => { VRConfig.RosarySlowMotion.Value = Cycle(VRConfig.RosarySlowMotion.Value, new[] { 1f, 0.5f, 0.35f, 0.2f, 0.1f, 0.05f }, d); });
             controlsBack = MakeButton(page, "Back", new Vector2(0f, -420f), new Vector2(320f, 66f), "Back", 34f, () =>
             {
                 ShowPage(null);
@@ -167,10 +170,11 @@ namespace SulfurVR.UI
                 case Place.Trigger:
                     return weapon ? ("Fire", "Throwables: hold, swing and let go.") : ("Aim", "Tighter shots, slower steps.");
                 case Place.Grip:
-                    return weapon ? ("Blade", "Hold to draw it, swing to strike.")
+                    return weapon ? ("Blade", VRConfig.MeleeMode.Value == MeleeStyle.GameAnimation ? "Hold to draw it, let go to strike." : "Hold to draw it, swing to strike.")
                                   : ("Amulet: out and back", VRConfig.TwoHandedHold.Value ? "On a gun's front: hold it with both hands." : "");
                 case Place.Stick:
-                    if (weapon) return ("Turn", "Hold up: choose a weapon. Flick up: the last one.");
+                    if (weapon) return ("Turn", VRConfig.QuickSwap.Value ? "Hold up: choose a weapon. Down: the last one."
+                                                                         : "Hold up: choose a weapon. Flick up: the last one.");
                     return ("Move", VRConfig.MoveDirection.Value == MoveDirection.Head ? "Toward where you look." : "Toward where this hand points.");
                 case Place.Lower:
                     if (c.Left) return ("Inventory", VRConfig.InventoryHandGrab.Value ? "Inside: reach in, squeeze the grip on an item." : "Inside: point and pull the trigger.");

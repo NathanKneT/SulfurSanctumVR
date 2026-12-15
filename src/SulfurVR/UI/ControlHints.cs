@@ -57,7 +57,7 @@ namespace SulfurVR.UI
             new Hint("rosary", () => RosaryItems() >= 2 && Hands.HandRig.Held is Weapon && !Hands.Rosary.Out, () => Hands.Rosary.Open,
                 () => $"Hold {Key(TurnStick, "the turning stick")} up to choose a weapon"),
             new Hint("blade", () => Hands.HandRig.HoldsGun && !Hands.HandRig.BladeOut, () => Hands.HandRig.BladeOut,
-                () => $"Hold {Key(WeaponGrip, "the grip")} and swing to strike"),
+                () => $"Hold {Key(WeaponGrip, "the grip")} and {(VRConfig.MeleeMode.Value == MeleeStyle.GameAnimation ? "let go" : "swing")} to strike"),
         };
 
         // The physical buttons (sticks, triggers and grips follow the weapon hand).
@@ -341,7 +341,9 @@ namespace SulfurVR.UI
 
         private static string VRLine(string line)
         {
-            if (HasAction(line, "OnFoot/LastUsedSlot")) return $"Flick {Key(TurnStick, "the turning stick")} up for your last weapon";
+            if (HasAction(line, "OnFoot/LastUsedSlot"))
+                return VRConfig.QuickSwap.Value ? $"Push {Key(TurnStick, "the turning stick")} down for your last weapon"
+                                                : $"Flick {Key(TurnStick, "the turning stick")} up for your last weapon";
             foreach (var a in SwitchActions)
                 if (HasAction(line, a)) return $"Hold {Key(TurnStick, "the turning stick")} up to choose a weapon";
             return null;

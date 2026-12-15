@@ -46,8 +46,23 @@ namespace SulfurVR.Hands
     //    the motor, it fires faster in proportion, up to twice the normal rate: the cooldown is cut short meanwhile, and
     //    a loaded chamber that passed the barrel between two frames still counts as lined up. A click in the free hand
     //    per chamber while held. The free trigger is the game's aim (ADS) elsewhere: on the cylinder it is the hand's.
-    // Flat play is untouched; enemies' Mowlocks too. Setting: MowlockRipCord (off: the motor starts by itself; the
-    // cylinder can still be spun).
+    // 3. The rev, once the motor runs: the free hand can still take the handle (its grip, nearer the handle than the
+    //    two-hand grip spot, so the two-hand hold keeps the gun's front) and yank it, the same quick pull as the start.
+    //    Like opening a mower's throttle: the cylinder whirls up to 4x the motor's speed (0.12 s time constant), holds
+    //    1 s, then eases back to the motor over 2 s. Another quick yank tops it up by 1x, to 5x at most, and never past
+    //    800 deg/s (705 for the motor's 141; an RPM oil raises the motor: under 9 degrees a frame at 90 Hz, half a
+    //    chamber's 18, so the 20 chambers never seem to turn backward). The grip must be pressed at the handle (0.2 s
+    //    at most before taking it), not carried there from a press beside the gun. The handle stays in the hand (back within 8 cm of where it was taken rearms the next yank) and reels
+    //    back once let go. A slow pull does nothing. Faster fire as in 2, its cap raised from 2x to 3x while revved
+    //    (back to 2x while the gun is held with both hands: braced aim and 3x together would be too much):
+    //    the 20-round cylinder is the budget (a rev only spends it sooner, the reload is the game's), a rev is short and
+    //    costs the free hand (no two-hand hold meanwhile), and each shot keeps its own recoil; 3x is a burst that feels
+    //    like the motor's roar without turning the gun into a hose. Feedback: the game's cord sounds at each yank, its
+    //    spin loop (at full, it follows the step), a hard kick in both hands (0.1 s, nothing over it), then a buzz in the
+    //    gun hand that follows the spin (none while paused or in a menu). Grabbing the cylinder ends the rev (the hand takes over, as it does from the motor), as do a reload,
+    //    putting the gun away, a stalled motor, death, a level change, or the gun out of the hand for 0.3 s.
+    // Flat play is untouched; enemies' Mowlocks too. Setting: MowlockRipCord (off: the motor starts by itself and there
+    // is no cord to rev it; the cylinder can still be spun).
     [DefaultExecutionOrder(10020)] // after HandRig (10010): the gun is in the hand when the handle and the cylinder are placed
     internal sealed class MowlockHands : MonoBehaviour
     {
@@ -72,6 +87,16 @@ namespace SulfurVR.Hands
         private const float DetentBelow = 0.35f, DetentRate = 14f; // slower than this (times the motor's): settles on a chamber
         private const float CoastTau = 0.5f, CoastDone = 0.03f, WaitTau = 0.5f;
         private const float MaxBoost = 2f, FlickWindow = 0.12f;
+        // The rev (times the motor's speed; game seconds): the first quick yank's throttle, each further yank's top-up,
+        // the cap, the hold at full throttle after the last yank, the ease back to the motor, the cylinder's whirl-up.
+        private const float RevKick = 4f, RevStep = 1f, RevCap = 5f, RevHold = 1f, RevEase = 2f, RevRiseTau = 0.12f;
+        private const float RevFireCap = 3f;   // the fire factor's cap while revved (MaxBoost otherwise): see the header
+        private const float RevLostGrace = 0.3f; // the gun out of the hand this long (unscaled) ends the rev
+        // Never faster than this (deg/s), whatever an RPM oil makes of the motor's speed: under 9 degrees a frame at
+        // 90 Hz, half a chamber's 18, so the 20 chambers never seem to turn backward.
+        private const float RevMaxRate = 800f;
+        private const float RevGripFresh = 0.2f; // the motor running: the grip pressed at most this long before the handle is taken
+        private const float RevKickTime = 0.1f;  // the yank's kick (unscaled): no buzz or cord pulse over it meanwhile
         /// <summary>The motor starts by itself after this long waiting (game time, not counting a held handle); 0 never.</summary>
         internal static float AutoStart = 4f;
 
@@ -135,6 +160,10 @@ namespace SulfurVR.Hands
         private static int sweepFrame = -9, sweptFrame = -9, boostedShots, sweptShots, cutShots;
         private static float sweepFrom, sweepStep;
         private static bool cdBefore;
+        // The rev: on, its throttle at the last yank, when (game time) it was last yanked and first, yanks, its peak.
+        private static bool revving, grabRev;
+        private static float revPeak = 1f, revAt, revSince, revPeakRate, revLostSince = -1f, revKickAt = -9f;
+        private static int revYanks;
 
         // Test hooks (null headset).
         internal static bool FakeActive => fakeMode != Fake.None;
@@ -198,6 +227,7 @@ namespace SulfurVR.Hands
         private static void AfterSelected(Mowlock __instance)
         {
             if (!VR.XRBoot.Active || __instance == null || __instance.owner == null || !__instance.owner.isPlayer) return;
+            EndRev("the gun was drawn again");
             if ((object)__instance != bound || !boundEver) Bind(__instance);
             DropHand(quiet: true);
             selectedAt = Time.time;
@@ -217,6 +247,7 @@ namespace SulfurVR.Hands
         private static void AfterUnselected(Mowlock __instance)
         {
             if ((object)__instance != bound) return;
+            EndRev("the gun was put away");
             DropHand(quiet: true);
             RestoreHandle();
             state = Motor.Running;
@@ -236,15 +267,16 @@ namespace SulfurVR.Hands
             if (m.isReloading || m.CurrentAnimationType == WeaponState.Reload)
             {
                 if (coasting) EndCoast("a reload");
+                EndRev("a reload");
                 return true;
             }
-            if (state == Motor.Running && !cylHeld && !coasting) return true;
+            if (state == Motor.Running && !cylHeld && !coasting && !revving) return true;
 
             float dt = Time.deltaTime;
             float target = Target(m);
             m.cylinderSpinTargetRate = target; // the spin sound's loudness is measured against it
             float rate = m.cylinderSpinRate;
-            float step;
+            float step, throttle = 1f;
             if (cylHeld)
             {
                 // In the hand: it follows the hand's own turn about its axis, the motor slipping under the grip.
@@ -266,6 +298,17 @@ namespace SulfurVR.Hands
                 rate = Mathf.MoveTowards(rate * Mathf.Exp(-dt / WaitTau), 0f, target / CoastTime * 0.5f * dt);
                 step = rate * dt;
             }
+            else if (revving)
+            {
+                // Revved by the cord: the cylinder whirls up to the throttle (the motor overpowers a backward coast),
+                // holds, follows it back down to the motor's speed.
+                throttle = Throttle();
+                float goal = Mathf.Max(target, Mathf.Min(target * throttle, RevMaxRate)); // never under the motor's own speed
+                rate = goal + (rate - goal) * Mathf.Exp(-dt / RevRiseTau);
+                if (throttle <= 1f && Mathf.Abs(rate - target) < CoastDone * target) rate = target;
+                step = rate * dt;
+                if (Mathf.Abs(rate) > revPeakRate) revPeakRate = Mathf.Abs(rate);
+            }
             else
             {
                 // Let go: it keeps its spin and eases back to the motor's speed (either way, through a stop if spun back).
@@ -285,10 +328,20 @@ namespace SulfurVR.Hands
             sweepFrame = Time.frameCount;
             sweepFrom = before;
             sweepStep = step;
-            if (state == Motor.Running && Mathf.Abs(rate) > target) boostNow = Mathf.Min(MaxBoost, Mathf.Abs(rate) / target);
+            if (state == Motor.Running && Mathf.Abs(rate) > target) boostNow = Mathf.Min(revving && !TwoHand.Holding ? RevFireCap : MaxBoost, Mathf.Abs(rate) / target);
             if (cylHeld && Notch(m, before) != Notch(m, m.cylinderSpinAngle)) clicksPending++;
             if (coasting && rate == target) EndCoast("back at the motor's speed");
+            if (revving && throttle <= 1f && rate == target) EndRev("back at the motor's speed");
             return false;
+        }
+
+        // The rev's throttle now (times the motor's speed): held after the last yank, then eased back to 1.
+        private static float Throttle()
+        {
+            float t = Time.time - revAt;
+            if (t <= RevHold) return revPeak;
+            float u = (t - RevHold) / RevEase;
+            return u >= 1f ? 1f : Mathf.Lerp(revPeak, 1f, Mathf.SmoothStep(0f, 1f, u));
         }
 
         // The chamber nearest the barrel, modulo the chambers: the angle's 360-to-0 wrap is not a click.
@@ -416,6 +469,7 @@ namespace SulfurVR.Hands
 
         private static void Wait(string why)
         {
+            EndRev("the motor stalled");
             state = Motor.Waiting;
             waitedThisDraw = true;
             coasting = false;
@@ -449,6 +503,66 @@ namespace SulfurVR.Hands
             SteamVRInput.Haptic(!VRConfig.LeftHanded, 0.06f, 0.5f, 45f);
             SteamVRInput.Haptic(VRConfig.LeftHanded, 0.1f, 0.35f, 50f);
             Plugin.Log.LogInfo($"[mowlock] the motor sputtered ({how}): pull faster ({QuickGain * 100f:0} cm within {QuickWindow:0.0} s), or once more.");
+        }
+
+        // Why the motor cannot be revved now (null: it can).
+        private static string RevBlocked()
+        {
+            if (bound == null) return "no Mowlock bound";
+            if (!VRConfig.MowlockRipCord.Value) return "the setting MowlockRipCord is off";
+            if (state != Motor.Running) return "the motor is not running (a quick pull starts it)";
+            if (bound.isBeamgun) return "the gun fires a beam (no cylinder)";
+            if (!bound.cylinderSpinning) return "the cylinder is not spinning";
+            if (bound.isReloading || bound.CurrentAnimationType == WeaponState.Reload) return "a reload";
+            if (cylHeld) return "the free hand holds the cylinder";
+            return null;
+        }
+
+        // A quick yank with the motor running: the throttle opens (or is topped up), the cord sounds play.
+        private static bool Rev(string how, bool byHand)
+        {
+            string no = RevBlocked();
+            if (no != null)
+            {
+                Plugin.Log.LogInfo($"[mowlock] no rev ({how}): {no}.");
+                return false;
+            }
+            float target = Mathf.Max(1f, Target(bound));
+            float was = revving ? Throttle() : 1f;
+            if (!revving)
+            {
+                if (coasting) EndCoast("revved up by the cord");
+                revving = true;
+                revSince = Time.time;
+                revYanks = 0;
+                revPeakRate = Mathf.Abs(bound.cylinderSpinRate);
+                revLostSince = -1f;
+                boostedShots = sweptShots = cutShots = 0;
+                minGap = 9f;
+            }
+            revPeak = Mathf.Min(RevCap, Mathf.Max(RevKick, was + RevStep));
+            revAt = Time.time;
+            revYanks++;
+            PlayCord(false);
+            bool lh = VRConfig.LeftHanded;
+            // A hard kick: the cord in the free hand, the motor roaring in the gun hand.
+            SteamVRInput.Haptic(!lh, byHand ? 0.1f : 0.06f, 1f, 50f);
+            SteamVRInput.Haptic(lh, 0.08f, 0.85f, 65f);
+            revKickAt = Time.unscaledTime;
+            Plugin.Log.LogInfo($"[mowlock] revved {how}: throttle {was:0.00}x -> {revPeak:0.00}x the motor's {target:0} deg/s (cylinder at {bound.cylinderSpinRate:0} now; " +
+                               $"held {RevHold:0.#} s, eased back over {RevEase:0.#} s; fire up to {RevFireCap:0.#}x meanwhile), yank {revYanks} of this rev.");
+            return true;
+        }
+
+        private static void EndRev(string why)
+        {
+            if (!revving) return;
+            revving = false;
+            revLostSince = -1f;
+            float target = bound != null ? Mathf.Max(1f, Target(bound)) : 1f;
+            Plugin.Log.LogInfo($"[mowlock] rev over ({why}) {Time.time - revSince:0.0} s after its first yank: {revYanks} quick yank(s), " +
+                               $"peak {revPeakRate:0} deg/s ({revPeakRate / target:0.00}x the motor's {target:0}), {boostedShots} shot(s) faster than the motor.");
+            ReportShots("revved");
         }
 
         private static void PlayCord(bool firstOnly)
@@ -534,17 +648,28 @@ namespace SulfurVR.Hands
             if (grabbed)
             {
                 if (!down) { Release("let go", false); return; }
-                if (state != Motor.Waiting) { Release("the motor started meanwhile", true); return; }
+                if (!grabRev && state != Motor.Waiting) { Release("the motor started meanwhile", true); return; }
+                if (grabRev && RevBlocked() != null) { Release(RevBlocked(), true); return; }
                 if (stale) { Release("the free hand's tracking was lost", false); return; }
                 if (!placed) { Release("the free hand is not placed", true); return; }
             }
             if (!placed) return;
             if (!grabbed)
             {
-                if (state != Motor.Waiting || !fresh || cylHeld) return;
+                if (!fresh || cylHeld) return;
                 float d0 = Vector3.Distance(palm, HandleRestWorld());
-                nearHandle = d0 < EatRadius;
-                if (down && d0 < GrabRadius && now - gripDownAt < GripFresh) Grab(palm, d0);
+                if (state == Motor.Waiting)
+                {
+                    nearHandle = d0 < EatRadius;
+                    if (down && d0 < GrabRadius && now - gripDownAt < GripFresh) Grab(palm, d0);
+                }
+                // The motor running: the grip pressed at the handle takes it to rev the motor (a fresh press, not one
+                // carried there: a press beside the gun on its way to the front is the two-hand hold's), only nearer the
+                // handle than the two-hand grip spot (that one stays the two-hand hold's), and nothing is eaten by being
+                // near it.
+                else if (down && d0 < GrabRadius && now - gripDownAt < RevGripFresh && !TwoHand.Pending && RevBlocked() == null
+                         && (!HandRig.SupportPoint(out Vector3 front, out _) || d0 < Vector3.Distance(palm, front)))
+                    Grab(palm, d0);
                 return;
             }
 
@@ -554,7 +679,7 @@ namespace SulfurVR.Hands
             maxPull = Mathf.Max(maxPull, d);
             // The cord's pull in the free hand, rising as it comes out.
             float u = Mathf.Clamp01(d / PullLength);
-            SteamVRInput.Haptic(!VRConfig.LeftHanded, 0.02f, 0.1f + 0.55f * u, 70f + 150f * u, false);
+            if (Time.unscaledTime - revKickAt > RevKickTime) SteamVRInput.Haptic(!VRConfig.LeftHanded, 0.02f, 0.1f + 0.55f * u, 70f + 150f * u, false);
             sampleT[sampleHead] = now; sampleD[sampleHead] = d;
             sampleHead = (sampleHead + 1) % Samples;
             if (sampleCount < Samples) sampleCount++;
@@ -563,6 +688,18 @@ namespace SulfurVR.Hands
             armed = false;
             float gain = d - MinSince(now - QuickWindow);
             string how = $"pulled {d * 100f:0} cm, {gain * 100f:0} of them in the last {QuickWindow:0.0} s, {now - grabAt:0.00} s after taking the handle";
+            if (grabRev)
+            {
+                // The motor running: a quick yank revs it (the handle stays in the hand, back near the gun rearms it);
+                // a slow pull does nothing.
+                if (gain >= QuickGain) Rev("by hand: " + how, true);
+                else
+                {
+                    SteamVRInput.Haptic(!VRConfig.LeftHanded, 0.03f, 0.25f, 70f);
+                    Plugin.Log.LogInfo($"[mowlock] a slow pull with the motor running ({how}): no rev (pull faster: {QuickGain * 100f:0} cm within {QuickWindow:0.0} s).");
+                }
+                return;
+            }
             if (gain >= QuickGain)
             {
                 Start("by hand: " + how, true);
@@ -586,6 +723,7 @@ namespace SulfurVR.Hands
         private static void Grab(Vector3 palm, float d)
         {
             grabbed = true;
+            grabRev = state == Motor.Running;
             armed = true;
             retracting = false;
             maxPull = 0f;
@@ -596,7 +734,8 @@ namespace SulfurVR.Hands
             snapLocal = f.InverseTransformVector(HandleCenterWorld() - palm); // the handle slides into the palm from there
             if (cordArm != null) cordWasActive = cordArm.gameObject.activeSelf;
             SteamVRInput.Haptic(!VRConfig.LeftHanded, 0.04f, 0.6f, 120f);
-            Plugin.Log.LogInfo($"[mowlock] the free hand took the cord handle ({d * 100f:0} cm from it).");
+            string front = HandRig.SupportPoint(out Vector3 sp, out _) ? $", {Vector3.Distance(palm, sp) * 100f:0} cm from the two-hand grip spot" : "";
+            Plugin.Log.LogInfo($"[mowlock] the free hand took the cord handle ({d * 100f:0} cm from it{front}){(grabRev ? ": the motor runs, a quick yank revs it" : "")}.");
         }
 
         private static void Release(string why, bool quiet)
@@ -648,6 +787,7 @@ namespace SulfurVR.Hands
             handRate = 0f; // a hand landing on it holds it still until its motion is known
             flickCount = 0;
             if (coasting) EndCoast("taken again");
+            EndRev("the hand grabbed the cylinder"); // the hand takes over, as it does from the motor
             holdSince = Time.unscaledTime;
             rateAtHold = rateMin = rateMax = bound.cylinderSpinRate;
             clicks = clicksPending = 0;
@@ -778,8 +918,27 @@ namespace SulfurVR.Hands
             }
             PlaceHandle(live);
             HoldMotion(live);
+            if (revving)
+            {
+                // The gun gone from the hand a moment (put in a pocket, a cutscene), or the player dead: the rev ends.
+                var owner = bound.owner;
+                if (owner != null && owner.UnitState == PerfectRandom.Sulfur.Core.Units.UnitState.Dead) EndRev("death");
+                else if (live) revLostSince = -1f;
+                else if (revLostSince < 0f) revLostSince = Time.unscaledTime;
+                else if (Time.unscaledTime - revLostSince > RevLostGrace) EndRev("the gun left the hand");
+            }
+            if (revving && live)
+            {
+                // Revved: a buzz in the weapon hand that follows the spin, from a hum to a roar at the cap. Not while
+                // paused (the rev waits, frozen, with the game) or in a menu, nor over the yank's own kick.
+                if (!UiNow() && Time.deltaTime > 0f && Time.unscaledTime - revKickAt > RevKickTime)
+                {
+                    float x = Mathf.Clamp01((Mathf.Abs(bound.cylinderSpinRate) / Mathf.Max(1f, Target(bound)) - 1f) / (RevCap - 1f));
+                    SteamVRInput.Haptic(VRConfig.LeftHanded, 0.025f, 0.12f + 0.6f * x, 60f + 190f * x, false);
+                }
+            }
             // The motor catching: a rumble in the weapon hand that follows the cylinder's spin-up.
-            if (state == Motor.Running && live && Time.unscaledTime - startedAt < 0.9f)
+            else if (state == Motor.Running && live && Time.unscaledTime - startedAt < 0.9f)
             {
                 float f = Mathf.Clamp01(bound.cylinderSpinRate / Mathf.Max(1f, Target(bound)));
                 SteamVRInput.Haptic(VRConfig.LeftHanded, 0.025f, 0.12f + 0.4f * f, 45f + 100f * f, false);
@@ -1249,6 +1408,7 @@ namespace SulfurVR.Hands
         private static void Unbind(string why)
         {
             Plugin.Log.LogInfo($"[mowlock] let go of the Mowlock ({why}).");
+            EndRev(why);
             DropHand(quiet: true);
             boundEver = false;
             bound = null;
@@ -1310,7 +1470,7 @@ namespace SulfurVR.Hands
                        $"angle {m.cylinderSpinAngle:0.0}; {ChamberText(m)}; dry presses {presses}, sputters {sputters}; " +
                        $"cord {(grabbed ? $"in the hand, pulled {maxPull * 100f:0} cm at most" : nearHandle ? "the free hand near it" : "at rest")}; " +
                        $"cylinder {(cylHeld ? $"in the free hand (its own {handRate:0} deg/s)" : coasting ? $"coasting from {releaseRate:0} deg/s" : "free")}, " +
-                       $"fire x{boostNow:0.00} (cooldown {Cooldown(m):0.000} s)";
+                       $"{RevText()}, fire x{boostNow:0.00} (cooldown {Cooldown(m):0.000} s)";
             if (Live())
             {
                 if (handleBone != null)
@@ -1376,6 +1536,23 @@ namespace SulfurVR.Hands
             sb.Append($"  the game's draw moved the handle {gamePull * 100f:0.0} cm at most this draw.");
             Plugin.Log.LogInfo(sb.ToString());
             return "dumped to the log";
+        }
+
+        private static string RevText()
+        {
+            if (!revving) return "rev off";
+            float t = Time.time - revAt;
+            string phase = t <= RevHold ? "held" : t < RevHold + RevEase ? "easing back" : "settling";
+            return $"revved x{Throttle():0.00} ({phase}, {revYanks} yank(s), peak {revPeakRate:0} deg/s)";
+        }
+
+        // A short state line for the expect checks.
+        private static string RevState()
+        {
+            if (bound == null) return "no Mowlock bound";
+            float target = Mathf.Max(1f, Target(bound));
+            return $"motor {(state == Motor.Running ? "running" : "waiting")}, {RevText()}, cylinder {bound.cylinderSpinRate:0} deg/s " +
+                   $"({bound.cylinderSpinRate / target:0.00}x the motor's {target:0}){(cylHeld ? " in the free hand" : "")}, fire x{boostNow:0.00}";
         }
 
         private static string Local3(Vector3 v) => $"({v.x:0.000}, {v.y:0.000}, {v.z:0.000})";
@@ -1496,6 +1673,47 @@ namespace SulfurVR.Hands
                     fakeSecs = arg == "flick" ? 0.2f : Num(a, 2, 1.5f);
                     string r = StartFake(Fake.Push);
                     return r == "ok" ? $"fake free hand turns the cylinder at {fakeRate:0} deg/s for {fakeSecs:0.0} s, then lets go" : r;
+                }
+                case "rev":
+                {
+                    // mowlock rev: a fake quick yank on the cord with the motor running (no hand moves): it revs or
+                    // tops up the rev, with its sounds and haptics. Refused (and said why) otherwise.
+                    if (bound == null || !Live()) return "no Mowlock held";
+                    if (!Rev("by a test yank", false)) return "no rev: " + RevBlocked();
+                    return "revved: " + RevState();
+                }
+                case "expect":
+                {
+                    // mowlock expect revved [x] | motor | waiting: fails (for "cmd!") unless the rev is on with the
+                    // cylinder at x times the motor's speed or more (default 3) and the fire factor above 2 (the normal
+                    // cap); or the motor runs at its own speed (within 5%), no rev, fire x1; or the motor waits.
+                    string want = a.Length > 1 ? a[1] : "motor";
+                    if (bound == null || !Live()) throw new System.Exception("no Mowlock held");
+                    float target = Mathf.Max(1f, Target(bound));
+                    float x = Mathf.Abs(bound.cylinderSpinRate) / target;
+                    switch (want)
+                    {
+                        case "revved":
+                            float min = Num(a, 2, 3f);
+                            if (!revving) throw new System.Exception("no rev: " + RevState());
+                            if (x < min) throw new System.Exception($"the cylinder at {x:0.00}x, under {min:0.##}x: " + RevState());
+                            if (boostNow <= MaxBoost + 0.01f) throw new System.Exception($"the fire factor x{boostNow:0.00} is not above the normal cap {MaxBoost:0}x: " + RevState());
+                            break;
+                        case "motor":
+                            if (state != Motor.Running) throw new System.Exception("the motor is not running: " + RevState());
+                            if (revving) throw new System.Exception("still revved: " + RevState());
+                            if (cylHeld || coasting) throw new System.Exception("the cylinder is held or coasting: " + RevState());
+                            if (Mathf.Abs(x - 1f) > 0.05f) throw new System.Exception($"the cylinder at {x:0.00}x the motor's speed: " + RevState());
+                            if (boostNow > 1.001f) throw new System.Exception($"the fire factor is x{boostNow:0.00}: " + RevState());
+                            break;
+                        case "waiting":
+                            if (state != Motor.Waiting) throw new System.Exception("the motor is not waiting: " + RevState());
+                            break;
+                        default: throw new System.Exception("mowlock expect revved [x] | motor | waiting");
+                    }
+                    string ok = $"as expected ({want}): " + RevState();
+                    Plugin.Log.LogInfo("[mowlock] " + ok);
+                    return ok;
                 }
                 case "off":
                     StopFake("asked");

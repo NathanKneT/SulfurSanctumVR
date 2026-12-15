@@ -203,7 +203,7 @@ namespace SulfurVR.Hands
             if (!Usable(h.Left) || !Probe(h.Left, out Vector3 a, out Vector3 b, out _)) { h.Has = false; h.ArmVel = Vector3.zero; return; }
             Vector3 mid = (a + b) * 0.5f;
             Vector3 body = ToBody(mid);
-            float dt = Time.deltaTime;
+            float dt = Time.unscaledDeltaTime; // real time: the arm's speed, also while the rosary slows the game
             bool have = ControllerVelocity(h.Left, mid, out Vector3 v);
             if (!have && h.Has && dt > 1e-5f)
             {

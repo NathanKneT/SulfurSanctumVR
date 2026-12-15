@@ -185,7 +185,7 @@ namespace SulfurVR.Hands
         {
             if (!Enabled || !ready || c == null || !VR.XRBoot.Active) return false;
             Transform b = HandRig.Blade;
-            if (b == null || !(HandRig.Held is Weapon w)) return false;
+            if (b == null || !(HandRig.Held is Weapon w) || MeleeAnim.On(w)) return false; // GameAnimation: the game's hits
             return c == WeaponCollider(w) || c.transform.IsChildOf(b);
         }
 
@@ -202,7 +202,7 @@ namespace SulfurVR.Hands
         public static bool TakeStrike()
         {
             if (strikeTaken || strikeWanted < 0f || Time.unscaledTime - strikeWanted > StrikeFresh) return false;
-            if (!(HandRig.Held is Weapon w) || !w.IsMelee || !HandRig.BladeOut || !w.IsMeleeCharging()) return false;
+            if (!(HandRig.Held is Weapon w) || !w.IsMelee || !HandRig.BladeOut || !w.IsMeleeCharging() || MeleeAnim.On(w)) return false;
             strikeTaken = true;
             strikesSent++;
             return true;
@@ -236,6 +236,9 @@ namespace SulfurVR.Hands
             seen = Time.unscaledTime;
             if (!running) { EndSwing("paused"); have = false; return; }
             if (b != blade || w != weapon) Bind(b, w);
+            // GameAnimation (MeleeAnim): the game's swing, strike and hits; the real swings are not followed (a free swing
+            // under way when the setting changed is closed, its window with it).
+            if (MeleeAnim.On(w)) { EndSwing("the game's animation now"); have = false; return; }
             Follow();
         }
 
@@ -287,7 +290,7 @@ namespace SulfurVR.Hands
                                    $"the swings of the blade {b.name} (line from {lineFrom}) still strike.");
                 return;
             }
-            Plugin.Log.LogInfo($"[melee] {w.name}: hits from the blade {b.name} in the hand; line from {lineFrom}, " +
+            Plugin.Log.LogInfo($"[melee] {w.name}: {(MeleeAnim.On(w) ? "game animation mode (the game's swing and hits); in FreeSwing: " : "")}hits from the blade {b.name} in the hand; line from {lineFrom}, " +
                                $"{Vector3.Distance(now[0], now[Points - 1]):0.00} m with the tip's {extension:0.00} m, radius {radius:0.00} m; " +
                                $"the game's cooldown {cooldown:0.00} s (used {Mathf.Min(cooldown, MaxCooldown):0.00}), {w.MeleeHitsPerAttackMax} hit(s) per attack; " +
                                $"its MeleeCollider {mc.name} {(mc.transform.IsChildOf(b) ? "on the blade" : "away from the blade")}" +
@@ -494,6 +497,21 @@ namespace SulfurVR.Hands
             string sub = a.Length > 0 ? a[0] : "";
             switch (sub)
             {
+                case "mode":
+                    if (a.Length > 1)
+                    {
+                        string m = a[1].ToLowerInvariant();
+                        VRConfig.MeleeMode.Value = m.StartsWith("game") || m == "anim" ? MeleeStyle.GameAnimation
+                                                 : m.StartsWith("free") ? MeleeStyle.FreeSwing
+                                                 : throw new Exception("melee mode [free|game]");
+                    }
+                    return MeleeAnim.State();
+                case "offset":
+                    if (a.Length < 4) return MeleeAnim.State();
+                    MeleeAnim.Offset = new Vector3(Num(a[1]), Num(a[2]), Num(a[3]));
+                    return $"the item {MeleeAnim.Offset.x:0.00} m right, {MeleeAnim.Offset.y:0.00} m up, {MeleeAnim.Offset.z:0.00} m ahead of the eyes in the game animation mode";
+                case "place":
+                    return PlaceEnemy(out _);
                 case "on": Enabled = true; return "hits from the blade's real swing";
                 case "off":
                     Enabled = false;
@@ -514,16 +532,54 @@ namespace SulfurVR.Hands
                 case "":
                     return State();
                 default:
-                    throw new Exception("melee [on|off|speed <start> [end]|test [hand m/s] [swings]]");
+                    throw new Exception("melee [mode [free|game]|offset <right> <up> <ahead>|place|on|off|speed <start> [end]|test [hand m/s] [swings]]");
             }
         }
 
         private static float Num(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
+        // "melee place" (the game animation's test): the nearest living enemy stood 1 m ahead of the head, facing the
+        // player, its AI paused; "melee" then says its health.
+        private static Npc placed;
+        private static string PlaceEnemy(out Npc enemy)
+        {
+            enemy = null;
+            var gm = StaticInstance<GameManager>.Instance;
+            Vector3 head = VR.HeadRig.HeadWorldPosition;
+            float best = float.MaxValue;
+            if (gm != null && gm.npcs != null)
+                foreach (Npc e in gm.npcs)
+                {
+                    if (e == null || e.hitmeshCollider == null || e.UnitState != UnitState.Alive || e.IsProtectedNpc || e.IsPlayerFaction) continue;
+                    float d = (e.transform.position - head).sqrMagnitude;
+                    if (d < best) { best = d; enemy = e; }
+                }
+            if (enemy == null) return "no living enemy in the level (\"bench melee\" first)";
+            Quaternion yaw = Quaternion.Euler(0f, VR.HeadRig.HeadWorldRotation.eulerAngles.y, 0f);
+            Vector3 spot = head + yaw * new Vector3(0f, 0f, 1f);
+            if (Physics.Raycast(spot, Vector3.down, out RaycastHit floor, 3f, gm.geometryLayer.value, QueryTriggerInteraction.Ignore)) spot = floor.point;
+            try
+            {
+                if (enemy.AiAgent != null) enemy.AiAgent.TeleportTo(spot);
+                else enemy.TeleportTo(spot);
+            }
+            catch (Exception) { enemy.TeleportTo(spot); }
+            string ai = "AI paused";
+            try { enemy.ToggleBehaviourTree(false); enemy.AiAgent?.StopOnCurrentPosition(); }
+            catch (Exception e) { ai = $"AI not paused ({e.Message})"; }
+            enemy.transform.rotation = Quaternion.LookRotation(-(yaw * Vector3.forward), Vector3.up);
+            placed = enemy;
+            return $"{enemy.name} 1 m ahead of the head, {ai}, health {enemy.GetCurrentHealth():0}";
+        }
+
+        private static string Placed() =>
+            placed == null ? "" : $"; placed enemy {placed.name} {(placed.UnitState == UnitState.Alive ? $"health {placed.GetCurrentHealth():0}" : "dead")}";
+
         private static string State()
         {
             var i = Instance;
             var sb = new StringBuilder();
+            sb.Append(MeleeAnim.State()).Append("; FreeSwing: ");
             sb.Append($"{(Enabled ? "hits from the blade" : "the game's own hits (melee off)")}{(ready ? "" : ", the game's melee code NOT found")}; ");
             sb.Append($"a swing from {startSpeed:0.0} m/s at the tip, ends under {endSpeed:0.0}; ");
             if (i != null && i.blade != null && i.weapon != null)
@@ -531,7 +587,7 @@ namespace SulfurVR.Hands
                           $"tip {i.speed:0.0} m/s{(i.swinging ? ", swinging" : "")}, charged {i.weapon.IsMeleeCharging()}, window {i.weapon.damageColliderActive}; ");
             else sb.Append($"no blade in the hand ({(HandRig.Held != null ? HandRig.Held.name : "nothing")} held); ");
             sb.Append($"swings {swings} (open {opened}, held back {heldBack}), strikes {strikesSent} of {strikesWanted}, hits {unitHits} enemy, " +
-                      $"{receiverHits} receiver, {propHits} prop, {blocked} behind a wall; {jumps} jump(s) skipped; the game's own detection skipped {skipped} time(s); last {lastSwing}.");
+                      $"{receiverHits} receiver, {propHits} prop, {blocked} behind a wall; {jumps} jump(s) skipped; the game's own detection skipped {skipped} time(s); last {lastSwing}{Placed()}.");
             return sb.ToString();
         }
 

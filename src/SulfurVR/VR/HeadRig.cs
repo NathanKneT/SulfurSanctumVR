@@ -281,6 +281,7 @@ namespace SulfurVR.VR
                 PlacePlayerCamera();
                 BodyFollow.Instance?.AfterPlace(); // the game's eye, the hitbox and the head-in-a-wall fade
                 Hands.HandRig.Instance?.Place(); // the held item hangs under the camera: re-place it after the head moved
+                Hands.Scopes.Instance?.Place(); // the scope's camera and lens, or the holo reticle, on the gun as drawn
                 UI.BodyHud.Instance?.PlaceCard(); // the weapon card follows the hand and the eye
                 UI.VRUI.Instance?.Place();
                 ViewOverlays.Instance?.Place();

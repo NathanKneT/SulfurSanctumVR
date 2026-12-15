@@ -36,6 +36,12 @@ namespace SulfurVR.Hands
     // - Braced, the gun points from the weapon hand toward the free hand (as placed when taken, so nothing jumps), its
     //   roll from the weapon hand, smoothed while it moves slowly (hand tremor) and free when it swings; the longer lever
     //   is steadier by itself.
+    // - Stock mode (VR setting TwoHandAim WeaponHand, a player's request: a gun whose stock meets the cheek piece wants
+    //   the weapon hand alone to point it, as in H3VR): braced, the gun stays aimed by the weapon hand exactly as with
+    //   one hand, only lightly smoothed (StockSmoothing, 0 = none); the front hand rests on it (the game's glove stays
+    //   on the front) and lets go 20 cm away from it, as on a pistol. Everything else of braced stays (the game's aiming,
+    //   half the recoil, the haptics in both hands): the player still braces the gun. Switched live while braced, the
+    //   aim slides onto the new one in 0.15 s.
     // - Braced is the game's own aiming: holding a gun with both hands is what aiming down the sights is in the flat
     //   game, with the same bonus (spread halved, the aiming crit chance, the aim assist's reach) and the same cost (the
     //   slower walk, no sprinting); a gun the game cannot aim gets neither, as in the flat game. No zoom, no change to
@@ -59,8 +65,15 @@ namespace SulfurVR.Hands
         /// <summary>Each recoil kick while both hands brace the gun.</summary>
         public const float RecoilFactor = 0.5f;
 
+        /// <summary>Stock mode (TwoHandAim WeaponHand): braced, the weapon hand alone aims the gun.</summary>
+        internal static bool StockMode => VRConfig.TwoHandAim.Value == TwoHandAimMode.WeaponHand;
+
         /// <summary>For the logs: how the gun is held now.</summary>
-        internal static string HoldText => Braced ? "two hands" : Holding ? "one hand, the free hand resting on it (no effect)" : "one hand";
+        internal static string HoldText => Braced ? (StockMode ? "two hands, aimed by the weapon hand (stock mode)" : "two hands")
+                                         : Holding ? "one hand, the free hand resting on it (no effect)" : "one hand";
+        private static string AimText => StockMode
+            ? $"aimed by the weapon hand alone (stock mode, smoothing {VRConfig.StockSmoothing.Value:0.##})"
+            : "aim from both hands";
 
         // Test hooks (null headset): the fake free hand set on the gun's front with its grip held; hand tremor; the fake
         // free hand put somewhere about the gun, with (twohand grip, zone) or without (twohand put) a grip press.
@@ -167,7 +180,10 @@ namespace SulfurVR.Hands
                 else if (HandRig.Held != heldAtTake || (!gun && now - gunGoneSince > GunGoneLeave)) why = "the gun went";
                 else if (!down) why = "let go";
                 else if (staleSince >= 0f && now - staleSince > StaleLeave) why = "the free hand's tracking was lost";
-                else if (!Braced && dist > SupportLeave && dist < 900f) why = $"the free hand moved off the gun, {dist * 100f:0} cm from its front";
+                // A support (one-handed gun) or a stock-mode brace: the gun does not follow the free hand, which lets
+                // go once off the front (in stock mode not while its tracking is stale: StaleLeave handles a dropout). Braced from
+                // both hands, the gun follows it: the hands' distance decides.
+                else if ((!Braced || (StockMode && staleSince < 0f)) && dist > SupportLeave && dist < 900f) why =$"the free hand moved off the gun, {dist * 100f:0} cm from its front";
                 else if (HandDistance(lh, out float d) && (d < 0.06f || Mathf.Abs(d - takeDist) > 0.3f)) why = $"hands pulled {(d < takeDist ? "together" : "apart")} ({d * 100f:0} cm)";
                 if (why != null) { Leave(why, lh); return; }
                 if (Braced && !heldBraced)
@@ -175,13 +191,13 @@ namespace SulfurVR.Hands
                     // Told only now that the game holds this gun with two hands (taken right after drawing it).
                     heldBraced = true;
                     SteamVRInput.Haptic(lh, 0.03f, 0.35f, 120f);
-                    Plugin.Log.LogInfo($"[twohand] the {heldAtTake?.name} turns out to be a two-handed gun: braced now (aim from both hands, the game's aiming, recoil x{RecoilFactor:0.##}).");
+                    Plugin.Log.LogInfo($"[twohand] the {heldAtTake?.name} turns out to be a two-handed gun: braced now ({AimText}, the game's aiming, recoil x{RecoilFactor:0.##}).");
                 }
                 return;
             }
 
-            // The Mowlock's motor not started yet: its front is the cord handle, and the free grip there pulls the cord
-            // (MowlockHands), it does not take the gun.
+            // The Mowlock's cord or cylinder in the free hand, or its motor not started yet with the hand near the cord
+            // handle: the free grip pulls the cord (MowlockHands, to start or rev the motor), it does not take the gun.
             if (MowlockHands.EatsGrip) { pending = false; return; }
 
             if (pressed && gun)
@@ -238,6 +254,7 @@ namespace SulfurVR.Hands
             weight = 0f;
             leaveAt = -1f;
             lastOut = lastHand = Quaternion.identity;
+            steerStock = StockMode;
             takeDist = HandDistance(lh, out float d) ? d : 0.3f;
             SteamVRInput.Haptic(!lh, 0.05f, 0.7f, 120f);
             if (heldBraced) SteamVRInput.Haptic(lh, 0.03f, 0.35f, 120f);
@@ -245,7 +262,7 @@ namespace SulfurVR.Hands
             string how = $"free palm {dist * 100f:0} cm from the front{(reached ? " (the grip pressed near the gun, the hand reached the front after)" : "")}";
             if (heldBraced)
                 Plugin.Log.LogInfo($"[twohand] took the {heldAtTake?.name} in both hands (the game holds it with two hands: its own off-hand glove on the front), {how}, " +
-                                   $"hands {takeDist * 100f:0} cm apart; aim from both hands, the game's aiming on " +
+                                   $"hands {takeDist * 100f:0} cm apart; {AimText}, the game's aiming on " +
                                    $"({(w != null && w.weaponDefinition != null && !w.weaponDefinition.adsEnabled ? "this gun cannot aim: no spread bonus" : "spread halved, slower walk")}), recoil x{RecoilFactor:0.##}.");
             else
                 Plugin.Log.LogInfo($"[twohand] put the free hand on the {heldAtTake?.name} as a support (a gun the game holds in one hand: the own glove under its front), {how}; " +
@@ -308,8 +325,9 @@ namespace SulfurVR.Hands
         // ---- The aim (from the hand rig, each time it places the gun)
 
         /// <summary>The gun's aim with both hands bracing it: from the weapon hand's own aim (hand) and its controller
-        /// (pivot), turned so the line toward the free hand keeps the angle it had when taken, then smoothed. Anything
-        /// else (one hand, or the free hand resting on a one-handed gun) is the weapon hand's own aim.</summary>
+        /// (pivot), turned so the line toward the free hand keeps the angle it had when taken, then smoothed; in stock mode
+        /// (TwoHandAim WeaponHand) the weapon hand's own aim, lightly smoothed. Anything else (one hand, or the free hand
+        /// resting on a one-handed gun) is the weapon hand's own aim.</summary>
         public static Quaternion Steer(Quaternion hand, Vector3 pivot)
         {
             if (!Braced)
@@ -322,8 +340,22 @@ namespace SulfurVR.Hands
             }
             bool lh = VRConfig.LeftHanded;
             UpdateWeight(lh);
+            bool stock = StockMode;
+            float now = Time.unscaledTime;
+            if (stock != steerStock)
+            {
+                // TwoHandAim switched while braced: the aim slides from where the gun points now onto the new one in
+                // 0.15 s; both hands again take the line toward the free hand as it is now (nothing jumps).
+                steerStock = stock;
+                lineSet = false;
+                leaveOffset = lastOut * Quaternion.Inverse(lastHand);
+                leaveAt = now;
+                filterOn = false;
+                Plugin.Log.LogInfo($"[twohand] two-hand aim switched while braced: {AimText}.");
+            }
             Quaternion raw = hand;
-            if (HandRig.ControllerPose(!lh, out Vector3 free, out _))
+            // Stock mode: the weapon hand alone aims, the free hand only rests on the front.
+            if (!stock && HandRig.ControllerPose(!lh, out Vector3 free, out _))
             {
                 Vector3 line = free - pivot;
                 float len = line.magnitude;
@@ -335,10 +367,21 @@ namespace SulfurVR.Hands
                     raw = Quaternion.Slerp(hand, two, weight);
                 }
             }
+            if (leaveAt >= 0f)
+            {
+                float t = (now - leaveAt) / 0.15f;
+                if (t >= 1f) leaveAt = -1f;
+                else raw = Quaternion.Slerp(leaveOffset, Quaternion.identity, t) * raw;
+            }
             lastHand = hand;
-            lastOut = Smooth(raw);
+            // Stock mode: a lighter smoothing (StockSmoothing 1 = both hands' own, 0 = none: exactly the hand).
+            float s = stock ? Mathf.Clamp01(VRConfig.StockSmoothing.Value) : 1f;
+            if (s < 0.01f) { filterOn = false; lastOut = raw; }
+            else lastOut = Smooth(raw, MinCutoff / s);
             return lastOut;
         }
+
+        private static bool steerStock;
 
         // The free hand counts fully a moment after it is fresh, and not at all while its pose is old (lost tracking: it
         // would drag the gun toward where it was last seen).
@@ -358,7 +401,7 @@ namespace SulfurVR.Hands
         private static float filterDt = 0.011f;
         private static Quaternion filterPrev, filterLast;
 
-        private static Quaternion Smooth(Quaternion raw)
+        private static Quaternion Smooth(Quaternion raw, float minCutoff)
         {
             VR.HeadRig.TrackingToWorld(Vector3.zero, Quaternion.identity, out _, out Quaternion space);
             Quaternion local = Quaternion.Inverse(space) * raw;
@@ -370,7 +413,7 @@ namespace SulfurVR.Hands
                 filterDt = Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
             }
             float speed = Quaternion.Angle(filterPrev, local) / filterDt;
-            float cutoff = Mathf.Min(MinCutoff + Beta * speed, 30f);
+            float cutoff = Mathf.Min(minCutoff + Beta * speed, 30f);
             float a = 1f - Mathf.Exp(-2f * Mathf.PI * cutoff * filterDt);
             filterLast = Quaternion.Slerp(filterPrev, local, a);
             return space * filterLast;
@@ -416,7 +459,8 @@ namespace SulfurVR.Hands
         }
 
         // A scope aimed through in the flat game slides toward the eye, hides the gun around it and is drawn magnified by
-        // a full-screen pass: in the hand that hid the gun. It stays as it is at the hip.
+        // a full-screen pass: in the hand that hid the gun. It stays as it is at the hip; Scopes gives its lens a picture
+        // (or a holo sight its reticle) in VR.
         private static void ScopeAsIs(ref float value)
         {
             if (VR.XRBoot.Active) value = 1f;
@@ -460,7 +504,7 @@ namespace SulfurVR.Hands
                 if (i > 0) move += Vector3.Angle(steadySamples[i - 1], steadySamples[i]);
             }
             float span = Mathf.Max(steadyTimes[n - 1] - steadyTimes[0], 1e-3f);
-            string how = Braced ? "two-handed" : Holding ? "one-handed, the free hand resting on it" : "one-handed";
+            string how = Braced ? (StockMode ? $"two-handed, stock mode, smoothing {VRConfig.StockSmoothing.Value:0.##}" : "two-handed") : Holding ? "one-handed, the free hand resting on it" : "one-handed";
             return $"steadiness over {span:0.0} s ({how}, fake tremor {FakeTremor:0.##} deg): the aim wanders {Mathf.Sqrt(sq / n):0.00} deg (RMS) around its mean, " +
                    $"moves {move / span:0.0} deg/s; {n} frames.";
         }
@@ -593,6 +637,18 @@ namespace SulfurVR.Hands
                     steadySamples.Clear(); steadyTimes.Clear();
                     steadyUntil = Time.unscaledTime + (a.Length > 1 ? Num(a[1]) : 2f);
                     return "measuring the aim's steadiness";
+                case "aim":
+                    if (a.Length > 1)
+                    {
+                        string m = a[1].ToLowerInvariant();
+                        if (m == "both" || m == "bothhands") VRConfig.TwoHandAim.Value = TwoHandAimMode.BothHands;
+                        else if (m == "weapon" || m == "weaponhand" || m == "stock") VRConfig.TwoHandAim.Value = TwoHandAimMode.WeaponHand;
+                        else return "usage: twohand aim [both|weapon] [stock smoothing 0..1]";
+                        if (a.Length > 2) VRConfig.StockSmoothing.Value = Mathf.Clamp01(Num(a[2]));
+                    }
+                    string aimNow = $"[twohand] two-hand aim {VRConfig.TwoHandAim.Value}: {AimText}{(Braced ? ", braced now" : "")}.";
+                    Plugin.Log.LogInfo(aimNow);
+                    return aimNow;
                 case "sights": return HandRig.SightsInfo();
                 case "recoil": return GunRecoil.Info();
                 case "guns": return Guns();
@@ -600,7 +656,7 @@ namespace SulfurVR.Hands
                 default:
                     return $"{(Braced ? $"braced with both hands (the game's glove on the front, weight {weight:0.00})" : Holding ? "the free hand resting on a one-handed gun (no effect)" : "one hand")}, " +
                            $"two-handed gun {twoHandGun}, free palm {Cm(lastDist)} from the front and {Cm(lastOutside)} outside the gun's meshes (near {NearGun}), " +
-                           $"setting {VRConfig.TwoHandedHold.Value}, fake {FakeSupport} tremor {FakeTremor:0.##}; {HandRig.AimInfo()}; recoil {GunRecoil.Info()}";
+                           $"setting {VRConfig.TwoHandedHold.Value}, two-hand aim {VRConfig.TwoHandAim.Value} (stock smoothing {VRConfig.StockSmoothing.Value:0.##}), fake {FakeSupport} tremor {FakeTremor:0.##}; {HandRig.AimInfo()}; recoil {GunRecoil.Info()}";
             }
         }
 
@@ -644,6 +700,12 @@ namespace SulfurVR.Hands
             else if (System.Enum.TryParse(what, true, out WeaponTypes type))
                 def = PlayerGuns().Where(d => d.weaponType == type).OrderByDescending(MaxKick).FirstOrDefault();
             if (def == null) return "no gun " + what;
+            return GiveGun(def);
+        }
+
+        /// <summary>Test runs: the first weapon slot gets this gun, with ammo, and it is drawn (also "scope gun").</summary>
+        internal static string GiveGun(WeaponSO def)
+        {
             var gm = StaticInstance<GameManager>.Instance;
             var em = gm?.PlayerScript?.equipmentManager;
             if (em == null) return "no player";

@@ -100,6 +100,10 @@ namespace SulfurVR.UI
             bool laserOn = mode == AimHelper.Laser;
             // The wall is between the body and the head (the head leaned through it): nothing in view to point at.
             bool visible = !(wallShown && wallBehindEyes);
+            // A scope's grown picture shows its own crosshair: the dot behind it is hidden (always drawn on top, it would
+            // show over the picture), the laser too (it runs from the barrel into the picture's circle).
+            if (Hands.Scopes.PictureShown) laserOn = false;
+            if (Hands.Scopes.Covers(end - dir * 0.01f)) visible = false;
             if (wallShown)
             {
                 laserOn = false;

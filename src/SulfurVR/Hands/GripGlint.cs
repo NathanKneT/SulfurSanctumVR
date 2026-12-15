@@ -56,7 +56,7 @@ namespace SulfurVR.Hands
             Vector3 eye = VR.HeadRig.HeadWorldPosition;
             Vector3 toEye = eye - at;
             float d = toEye.magnitude;
-            on = on && d >= 0.05f;
+            on = on && d >= 0.05f && !Scopes.Covers(at); // drawn on top: never over a scope's grown picture
             if (on) toEye /= d;
             int by = on ? Covering(at + toEye * 0.01f, toEye, d - 0.01f) : -1;
             if (frame != Time.frameCount)

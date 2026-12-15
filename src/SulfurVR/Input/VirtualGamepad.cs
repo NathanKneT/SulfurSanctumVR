@@ -14,9 +14,9 @@ namespace SulfurVR.Input
     // interact and reload Cross [South], jump Circle [East], inventory Square [West], throw away in
     // the inventory Triangle [North], blade R1 [right shoulder], amulet L1 [left shoulder], pause Options [Start],
     // sprint L3, crouch R3 (or crouch for real). VRBindings moves the game's actions onto these buttons in VR.
-    // The weapon hand's stick turns the body (snap or smooth) and, pushed up, opens the weapon rosary; the game's
-    // Look stays at zero, so nothing else rotates the view. Menus: Cross confirms, Circle goes back, the triggers
-    // only click with the laser.
+    // The weapon hand's stick turns the body (snap or smooth), pushed up opens the weapon rosary and pushed down swaps
+    // back to the previous weapon (Hands.QuickSwap); the game's Look stays at zero, so nothing else rotates the view.
+    // Menus: Cross confirms, Circle goes back, the triggers only click with the laser.
     internal sealed class VirtualGamepad : MonoBehaviour
     {
         public static Gamepad Pad { get; private set; }
@@ -164,7 +164,7 @@ namespace SulfurVR.Input
                 Hands.HandRig.ClearDualTriggers();
                 fire = simFireOn ? simFire : (lh ? trigL : trigR);
                 float aim = simAim ? 1f : (lh ? trigR : trigL);
-                if (Hands.MowlockHands.EatsAim) aim = 0f; // the free trigger holds the Mowlock's cylinder: no aiming
+                if (Hands.MowlockHands.EatsAim) aim = 0f; // the free trigger holds a cylinder: no aiming
                 padLeft = ui ? 0f : aim;
                 padRight = ui ? 0f : fire;
             }
@@ -221,7 +221,14 @@ namespace SulfurVR.Input
                      .WithButton(GamepadButton.LeftStick, SteamVRInput.Sprint.Down || Sim("sprint"))
                      .WithButton(GamepadButton.Start, SteamVRInput.Menu.Down || Sim("menu"));
                 bool rosary = Hands.Rosary.Instance != null && Hands.Rosary.Instance.Tick(turnIn, Sim("rosary"));
-                if (rosary) snapArmed = false;
+                // Pushed down: back to the previous weapon (Hands.QuickSwap); held there, it does not turn either.
+                bool swap = false;
+                if (!rosary)
+                {
+                    try { swap = Hands.QuickSwap.Tick(turnIn, Sim("swap")); }
+                    catch (System.Exception e) { HookFailed("quick swap", e); }
+                }
+                if (rosary || swap) snapArmed = false;
                 else TurnBody();
             }
             InputSystem.QueueStateEvent(Pad, s);

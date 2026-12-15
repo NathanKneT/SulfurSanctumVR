@@ -14,6 +14,8 @@ namespace SulfurVR
     internal enum HudMode { Wrist, Panel }
     internal enum AimHelper { Dot, Laser, Off }
     internal enum InteractFrom { FreeHand, WeaponHand, Head }
+    internal enum TwoHandAimMode { BothHands, WeaponHand }
+    internal enum MeleeStyle { FreeSwing, GameAnimation }
 
     // BepInEx\config\NathanKneT.SulfurVR.cfg. The in-game VR menu (pause menu and main menu, "VR Options") edits the
     // same entries; BepInEx saves the file on every change.
@@ -28,20 +30,27 @@ namespace SulfurVR
         public static ConfigEntry<MoveDirection> MoveDirection;
         public static ConfigEntry<bool> CinemaScreen;
         public static ConfigEntry<EffectsLevel> ScreenEffects;
+        public static ConfigEntry<float> RosarySlowMotion;
         public static ConfigEntry<HapticsLevel> Haptics;
         public static ConfigEntry<WeaponHand> DominantHand;
         public static ConfigEntry<InteractFrom> InteractWith;
+        public static ConfigEntry<MeleeStyle> MeleeMode;
         public static ConfigEntry<float> GripPitch, HandSize, GripForward, GripUp, GripRight, RenderScale;
         public static ConfigEntry<int> ConfigVersion;
         public static ConfigEntry<HudMode> Hud;
         public static ConfigEntry<bool> RecordSessions, PhysicalCrouch, ResetHandStrays;
         public static ConfigEntry<AimHelper> AimHelp;
         public static ConfigEntry<float> ThrowFullSpeed, ThrowAimAssist;
-        public static ConfigEntry<bool> HandPush, TwoHandedHold, MowlockRipCord;
+        public static ConfigEntry<bool> HandPush, TwoHandedHold, MowlockRipCord, Scopes;
+        public static ConfigEntry<int> ScopeResolution;
+        public static ConfigEntry<float> ScopeViewSize;
+        public static ConfigEntry<TwoHandAimMode> TwoHandAim;
+        public static ConfigEntry<float> StockSmoothing;
         public static ConfigEntry<float> RecoilStrength, AimAssist;
         public static ConfigEntry<bool> InventoryHandGrab;
         public static ConfigEntry<float> InventoryReach;
         public static ConfigEntry<bool> ControlHints, ControlsShown;
+        public static ConfigEntry<bool> QuickSwap;
         public static ConfigEntry<string> HintsShown;
         public static ConfigEntry<bool> SpectatorEnabled, SpectatorHideVignette;
         public static ConfigEntry<string> SpectatorKey, CleanFrameKey;
@@ -71,6 +80,10 @@ namespace SulfurVR
             ScreenEffects = cfg.Bind("Comfort", "ScreenEffects", EffectsLevel.Full,
                 "Hits and low health at the edges of the view (the game's flat full-screen effects are always off in VR). " +
                 "Full: red flash on a hit and red pulse at low health. Reduced: the low-health pulse only. Off: none.");
+            RosarySlowMotion = cfg.Bind("Comfort", "RosarySlowMotion", 0.2f,
+                new ConfigDescription("While the weapon rosary is open, time runs at this speed (0.2 = five times slower, " +
+                                      "1 = off: the game does not slow). Your hands and the rosary stay at full speed.",
+                                      new AcceptableValueRange<float>(0.05f, 1f)));
 
             Haptics = cfg.Bind("Body", "Haptics", HapticsLevel.Full, "Controller vibration strength.");
             PhysicalCrouch = cfg.Bind("Body", "PhysicalCrouch", true, "Crouching for real crouches in the game.");
@@ -93,10 +106,11 @@ namespace SulfurVR
                 "free hand only rests on it, with no effect on the shot. Every gun still works with one hand. Off: the free " +
                 "grip near the gun is the amulet's, as everywhere else.");
             MowlockRipCord = cfg.Bind("Body", "MowlockRipCord", true,
-                "The Ripox Mowlock's motor starts like a lawnmower: grab the cord handle on its front with the free hand " +
+                "The Ripox Mowlock's motor starts like a lawnmower: grab the cord handle with the free hand " +
                 "(its grip, L1 on PS VR2) and yank it away. A slow pull only sputters. The trigger pressed twice, or 4 " +
-                "seconds, starts it anyway. Off: the motor starts by itself when drawn, as on a flat screen. Either way, the " +
-                "free hand on the spinning cylinder slows it, stops it or pushes it.");
+                "seconds, starts it anyway. Once it runs, another quick yank revs it: the cylinder whirls up and fires " +
+                "faster for a moment. Off: the motor starts by itself when drawn, as on a flat screen, and there is no rev. " +
+                "Either way, the free hand on the spinning cylinder slows it, stops it or pushes it.");
             RecoilStrength = cfg.Bind("Body", "RecoilStrength", 1f,
                 "How hard guns kick up in the hand when they fire (the view never moves). 1 = 70% of what the game lifts the " +
                 "view on a flat screen, 0 = no kick (0 to 2). Both hands on a two-handed gun halve it.");
@@ -111,13 +125,41 @@ namespace SulfurVR
                 "hand (WeaponHand) and press interact; anything right next to that hand works too. With that hand lowered (at the " +
                 "side, pointing at the floor), or Head: where you look.");
             GripPitch = cfg.Bind("Hands", "GripPitch", 43f,
-                "Angle between the controller's forward axis and the aim, in degrees (raise it if guns point too high). " +
+                "Angle between the controller's forward axis and the aim, in degrees, 0 to 100 (raise it if guns point too high, or if a stock hits your cheek). " +
                 "43 is what a PS VR2 Sense needed in a real session.");
             HandSize = cfg.Bind("Hands", "HandSize", 100f, "Size of the gloved hands and the held items, in percent of a real hand.");
             GripForward = cfg.Bind("Hands", "GripForward", 0f,
                 "Only for controllers without SteamVR hand tracking: moves the hand along the controller, in cm.");
             GripUp = cfg.Bind("Hands", "GripUp", 0f, "Same, up and down, in cm.");
             GripRight = cfg.Bind("Hands", "GripOutward", 0f, "Same, outward (away from the other hand), in cm.");
+            Scopes = cfg.Bind("Hands", "Scopes", true,
+                "Gun sights in VR: a magnified scope shows its zoomed view in the lens when you bring it to your eye, and a " +
+                "holographic or reflex sight shows its reticle, where the gun shoots, through its glass. Off: the lenses stay " +
+                "as on a flat screen at the hip (dark).");
+            MeleeMode = cfg.Bind("Hands", "MeleeMode", MeleeStyle.FreeSwing,
+                "Melee blades: FreeSwing (the default): hold the grip to draw the blade, and your own swings of it strike and hit. " +
+                "GameAnimation: hold the grip to draw it, let go to strike: the game's own swing plays in front of you, its own " +
+                "hits decide, and the blade comes back to your hand after it.");
+            ScopeResolution = cfg.Bind("Hands", "ScopeResolution", 512,
+                new ConfigDescription("Size in pixels of the picture in a scope's lens (it is drawn only while the scope is " +
+                                      "at your eye). 512 stays sharp at any ScopeViewSize on most headsets. " +
+                                      "Lower it if aiming through a scope stutters.",
+                                      new AcceptableValueRange<int>(256, 1024)));
+            ScopeViewSize = cfg.Bind("Hands", "ScopeViewSize", 14f,
+                new ConfigDescription("How big a magnified scope's picture looks with the scope at your eye, in degrees across " +
+                                      "(4 to 20). The zoom stays the scope's own: a bigger picture shows more around the target, " +
+                                      "not closer.",
+                                      new AcceptableValueRange<float>(4f, 20f)));
+            TwoHandAim = cfg.Bind("Hands", "TwoHandAim", TwoHandAimMode.BothHands,
+                "With both hands on a rifle, SMG or shotgun (TwoHandedHold): BothHands (the default) points the gun from the " +
+                "weapon hand toward the front hand. WeaponHand (stock style): the weapon hand alone aims it, as with one hand; " +
+                "the front hand only rests on the front (it lets go 20 cm away from it). Either way it is the game's aiming " +
+                "(tighter spread, slower walk) with half the recoil.");
+            StockSmoothing = cfg.Bind("Hands", "StockSmoothing", 0.3f,
+                new ConfigDescription("With TwoHandAim WeaponHand: how much the weapon hand's aim is steadied while the front " +
+                                      "hand braces the gun (0 = none, exactly the hand; 1 = as much as BothHands smooths). " +
+                                      "Slow tremor only: a fast swing always follows at once.",
+                                      new AcceptableValueRange<float>(0f, 1f)));
             RenderScale = cfg.Bind("General", "RenderScale", 0.8f,
                 "Rendering resolution, times SteamVR's own (0.5 to 1.2). Lower it if the hands or moving things stutter: the " +
                 "headset then had to drop to half its refresh rate (PS VR2 at 120 Hz leaves 8.3 ms a frame).");
@@ -164,6 +206,9 @@ namespace SulfurVR
                 "to see it again at the next start.");
             HintsShown = cfg.Bind("Interface", "HintsShown", "",
                 "Internal: the button hints already shown, comma-separated. Empty it to see them again.");
+
+            QuickSwap = cfg.Bind("Controls", "QuickSwap", true,
+                "Turning stick pushed down: back to the previously held weapon (the other of the two weapon slots).");
 
             // Smooth desktop spectator camera for recording/streaming (VR/SpectatorView.cs, VR/CleanFrame.cs).
             SpectatorEnabled = cfg.Bind("Spectator", "Enabled", false,

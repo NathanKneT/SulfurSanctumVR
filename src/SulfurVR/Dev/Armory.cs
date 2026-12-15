@@ -91,6 +91,8 @@ namespace SulfurVR.Dev
             ("Previous weapon", () => FromMenu(() => Get().Step(-1))),
             ("Next weapon", () => FromMenu(() => Get().Step(1))),
             ("Target dummy", () => Get().Dummy()),
+            ("Gun with a scope", () => FromMenu(() => DevCommands.RunLine("scope gun scope"))),
+            ("Gun with a holo sight", () => FromMenu(() => DevCommands.RunLine("scope gun holo"))),
         };
 
         internal static string Status() => instance == null || !instance.on ? "The armory is put away." : instance.StatusText();

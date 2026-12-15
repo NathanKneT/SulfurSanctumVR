@@ -553,6 +553,9 @@ namespace SulfurVR.UI
             if (cam == null) return true;
             if (cam == VR.SpectatorView.ClearCamera) return false;
             Type t = __instance != null ? __instance.GetType() : typeof(ScriptableRendererFeature);
+            // The scope's camera draws the world (sky, trees, grass, blood, projectiles: SulfurCustomRendering), never
+            // the flat scope blur or the flat screen effects.
+            if (cam == Hands.Scopes.Camera) return t == customRendering;
             if (GamePassesOut && cam == UiCamera)
             {
                 if (loggedUiSkips.Add(t)) Plugin.Log.LogInfo($"[uicam] the game's {t.Name} adds no pass to the UI camera (it draws the world, never UI).");

@@ -1,0 +1,41 @@
+name: Headset report
+description: Played on a headset that isn't marked as tested? Tell me how it went
+labels: [headset]
+body:
+  - type: markdown
+    attributes:
+      value: Even a short "it works" helps. I only own a PS VR2, so this is how other headsets get tested.
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: input
+    id: headset
+    attributes:
+      label: Headset and how it connects
+      placeholder: "Quest 3 via Virtual Desktop, Index, Pico 4 via Streaming Assistant..."
+    validations:
+      required: true
+  - type: dropdown
+    id: overall
+    attributes:
+      label: Overall
+      options:
+        - Works fine
+        - Playable with issues
+        - Doesn't work
+    validations:
+      required: true
+  - type: textarea
+    id: controls
+    attributes:
+      label: Controls
+      description: Do the buttons match the Controls page? Anything missing, swapped or awkward?
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Performance, visuals, comfort. A log helps if something broke (`BepInEx\LogOutput.log`).

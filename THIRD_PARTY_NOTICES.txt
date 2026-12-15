@@ -1,0 +1,23 @@
+Third-party components
+
+BepInEx 5.4.23 (with Unity Doorstop 4.5.0)
+  bundled in the release zip (BepInEx\core, winhttp.dll, doorstop_config.ini)
+  LGPL-2.1, https://github.com/BepInEx/BepInEx
+
+HarmonyX, MonoMod, Mono.Cecil
+  shipped inside BepInEx\core
+  MIT
+
+OpenVR SDK (openvr_api.dll) by Valve
+  Sulfur_Data\Plugins\x86_64
+  BSD 3-Clause, see LICENSE-OpenVR.txt (third_party/openvr/LICENSE in the source)
+
+OpenVR Unity XR plugin (Unity.XR.OpenVR.dll, XRSDKOpenVR.dll) by Valve
+  BepInEx\plugins\SulfurVR and Sulfur_Data\Plugins\x86_64
+  BSD 3-Clause, https://github.com/ValveSoftware/unity-xr-plugin
+
+Unity XR Plugin Management (Unity.XR.Management.dll) by Unity Technologies
+  BepInEx\plugins\SulfurVR
+  Unity Companion License
+
+SULFUR is (c) Perfect Random. This mod ships none of the game's files or assets.

@@ -70,6 +70,8 @@ namespace SulfurVR.Hands
         private static WeaponSide dualPendingSide = WeaponSide.Right;
         private Transform blade, amuletPivot;   // the melee weapon's blade; the amulet's hanging point
         private Transform bladeHome;            // where the blade belongs in the item (its glove's wrist)
+        private bool animMeleeNow;              // this frame's item is placed by PlaceAnimatedMelee
+        private Transform meleeTip;             // a melee weapon's MeleeCollider (MeleeAnim's log: how near the eyes the swing comes)
         private Vector3 bladeHomePos, bladeHomeScale;
         private Quaternion bladeHomeRot;
         private float amuletYaw, buzzAt = -1f;
@@ -801,13 +803,28 @@ namespace SulfurVR.Hands
             bool lh = VRConfig.LeftHanded;
             bool showLeft = !VR.Cinema.Active, showRight = showLeft;
             gunPlaced = false;
+            bool animMelee = animMeleeNow = false; // GameAnimation melee: the item placed whole, its blade left on its glove
             if (held != null)
             {
                 bool placed = false; // in the tracked hand this frame
                 UpdateSights(held);
+                Glove holding = gripLeft ? itemLeft : itemRight;
+                animMelee = animMeleeNow = !amuletItem && !freeHandItem && MeleeAnim.On(held as Weapon) && (blade != null || holding != null && holding.Complete);
                 if (amuletItem) PlaceFloatingAmulet(p);
                 else if (freeHandItem) { placed = PlaceFreeHandItem(p.weaponsRoot, lh); if (lh) showRight = false; else showLeft = false; }
-                else if (blade != null) { ScaleRoot(p.weaponsRoot, false); placed = HandTarget(lh, TargetLength, out _, out _, out _); } // the blade goes in the own free hand, below
+                else if (animMelee)
+                {
+                    // MeleeMode = GameAnimation: the attack plays on the head (MeleeAnim). A blade moved into the own hand
+                    // (FreeSwing) goes back on its glove; at rest it is in the own hand as in FreeSwing (the item's gloves
+                    // stay hidden). Without a blade the item's glove holds it, as a gun's.
+                    placed = PlaceAnimatedMelee(p.weaponsRoot, held, holding, lh);
+                    if (blade == null) { if (lh) showLeft = false; else showRight = false; }
+                }
+                else if (blade != null) // the blade goes in the own weapon hand, below
+                {
+                    ScaleRoot(p.weaponsRoot, false);
+                    placed = HandTarget(lh, TargetLength, out _, out _, out _);
+                }
                 else if (dualPistols)
                 {
                     placed = PlaceDual(p.weaponsRoot, held);
@@ -847,7 +864,8 @@ namespace SulfurVR.Hands
                 if (showLeft) showLeft = PlaceOwn(true);
                 if (showRight) showRight = PlaceOwn(false);
                 own.Show(showLeft, showRight);
-                if (blade != null && held != null) PlaceBlade(lh);
+                if (blade != null && held != null && !animMelee) PlaceBlade(lh);
+                else if (blade != null && bladeHome != null && blade.parent != bladeHome) BladeHome(); // GameAnimation: on its glove
             }
             if (buzzAt >= 0f && Time.unscaledTime >= buzzAt) { buzzAt = -1f; SteamVRInput.Haptic(!lh, 0.07f, 0.55f, 70f); }
             WristGear.Instance?.Place();
@@ -1335,7 +1353,9 @@ namespace SulfurVR.Hands
             foreach (var g in new[] { itemLeft, itemRight }) if (g?.Renderer != null) Hidden.Remove(g.Renderer);
             RestoreDualOffscreen();
             GiveBladeBack();
+            MeleeAnim.Gone(); // an attack of the item that goes ends with it
             cached = held;
+            meleeTip = held is Weapon mw && mw.IsMelee ? mw.GetComponentInChildren<MeleeCollider>(true)?.transform : null;
             arms.Clear();
             ClearBezierArms();
             StopWatching();
@@ -1424,6 +1444,9 @@ namespace SulfurVR.Hands
             // gloves, capsules) is left out by name, not by the hidden set: a new stack can come hidden by the throw's
             // empty hand. A skinned mesh's bounds follow its bones only when it is updated off screen too; otherwise
             // they are a fixed box around the whole rig. Not without a whole glove to judge from.
+            // The new item's mode now, not the last frame's (the last item's): HoldingWrist judges its strays from it.
+            Glove holdingNow = gripLeft ? itemLeft : itemRight;
+            animMeleeNow = !amuletItem && !freeHandItem && MeleeAnim.On(held as Weapon) && (blade != null || holdingNow != null && holdingNow.Complete);
             if (!amuletItem && (blade != null || grip.Complete))
                 foreach (var r in held.GetComponentsInChildren<Renderer>(true))
                 {
@@ -1920,7 +1943,8 @@ namespace SulfurVR.Hands
         /// for a drawn blade; null if that glove is not whole.</summary>
         private Transform HoldingWrist()
         {
-            Glove g = blade != null ? (own == null ? null : VRConfig.LeftHanded ? own.Left : own.Right)
+            // GameAnimation: the item's own glove moves with the item (on the head during the attack), hidden or not.
+            Glove g = blade != null && !animMeleeNow ? (own == null ? null : VRConfig.LeftHanded ? own.Left : own.Right)
                     : freeHandItem || gripLeft ? itemLeft : itemRight;
             return g != null && g.Complete ? g.Wrist : null;
         }
@@ -2018,8 +2042,8 @@ namespace SulfurVR.Hands
 
         // The blade in the own weapon hand, like every weapon (the game holds its quick-melee wakizashi in the left
         // hand, but only one item is ever out: the gun is put away meanwhile). Held like a VR sword: the hilt in the
-        // palm, the blade out of the thumb side, leaning forward. No canned swing: the player swings, and a real swing
-        // of the blade is what hits (BladeHits) and strikes (VirtualGamepad).
+        // palm, the blade out of the thumb side, leaning forward. FreeSwing (default): no canned swing: the player
+        // swings, and a real swing of the blade is what hits (BladeHits) and strikes (VirtualGamepad).
         private void PlaceBlade(bool lh)
         {
             bool left = lh;
@@ -2036,14 +2060,69 @@ namespace SulfurVR.Hands
             blade.SetPositionAndRotation(palm - along * (0.08f * unit), rot);
         }
 
+        // "MeleeMode = GameAnimation" (MeleeAnim). The whole item is placed, the blade left to its glove and the game's
+        // animation (whatever carries it: the wakizashi's mesh on the glove's wrist, the katana's elsewhere): at rest in
+        // the player's hand (a blade found on a wrist: drawn exactly as in FreeSwing, the own glove holding it; else the
+        // item's glove in the hand, as a held throwable); while the game's attack plays, where the flat game has it, on
+        // the eyes facing where the head looks; blended between the two (MeleeAnim.Weight). Never mirrored: the game's
+        // overlap scales its box by the item's scale (a negative one misses), and the attack plays as flat (the
+        // wakizashi from the game's left hand). The game's colliders move with it: its own hits see the swing as drawn.
+        private bool PlaceAnimatedMelee(Transform root, Holdable held, Glove grip, bool lh)
+        {
+            ScaleRoot(root, false);
+            PlaceAnimatedRoot(root);
+            Vector3 headPos = root.position;
+            Quaternion headRot = root.rotation;
+            Transform tip = meleeTip != null ? meleeTip : blade != null ? blade : grip.Wrist;
+            MeleeAnim.Step(held as Weapon, tip.position);
+            float w = MeleeAnim.Weight;
+            if (w >= 1f) return true;
+            if (!HandTarget(lh, TargetLength, out Vector3 wrist, out Vector3 f, out Vector3 n)) return true; // no hand: on the head
+            if (blade != null)
+            {
+                // The blade where PlaceBlade draws it in the own hand (from the hand's target: the own glove is placed
+                // after the item), the item turned and moved with it.
+                Vector3 s = Vector3.Cross(n, f) * (lh ? 1f : -1f);
+                Vector3 palm = wrist + f * (0.5f * TargetLength) - n * (0.16f * TargetLength);
+                Vector3 along = (s * 0.85f + f * 0.5f).normalized;
+                Quaternion rot = Quaternion.LookRotation(n, along);
+                root.rotation = rot * Quaternion.Inverse(blade.rotation) * root.rotation;
+                root.position += palm - along * (0.08f * Mathf.Abs(blade.lossyScale.y)) - blade.position;
+            }
+            else
+            {
+                if (grip == null || !grip.Frame(gripLeft, out Vector3 cf, out _, out Vector3 cn, out _)) return true;
+                Quaternion turn = Quaternion.LookRotation(n, f) * Quaternion.Inverse(Quaternion.LookRotation(cn, cf));
+                root.rotation = turn * root.rotation;
+                root.position += wrist - grip.Wrist.position;
+            }
+            if (w > 0f) root.SetPositionAndRotation(Vector3.Lerp(root.position, headPos, w), Quaternion.Slerp(root.rotation, headRot, w));
+            return true;
+        }
+
+        // The item on the eyes (plus MeleeAnim.Offset), facing where the head looks, without its roll: where the flat
+        // game has it, on its camera. Absolute: placing it twice a frame changes nothing.
+        private void PlaceAnimatedRoot(Transform root)
+        {
+            Quaternion head = VR.HeadRig.HeadWorldRotation;
+            Vector3 fwd = head * Vector3.forward;
+            Quaternion want = Mathf.Abs(fwd.y) < 0.98f ? Quaternion.LookRotation(fwd, Vector3.up) : head;
+            Transform item = cached.transform;
+            root.rotation = want * Quaternion.Inverse(item.rotation) * root.rotation;
+            root.position += VR.HeadRig.HeadWorldPosition + want * MeleeAnim.Offset - item.position;
+        }
+
+        // The blade back on its item's glove, as it came (the setting switched to GameAnimation with it in the hand).
+        private void BladeHome()
+        {
+            blade.SetParent(bladeHome, false);
+            blade.localPosition = bladeHomePos; blade.localRotation = bladeHomeRot; blade.localScale = bladeHomeScale;
+        }
+
         private void GiveBladeBack()
         {
             if (blade == null) return;
-            if (bladeHome != null)
-            {
-                blade.SetParent(bladeHome, false);
-                blade.localPosition = bladeHomePos; blade.localRotation = bladeHomeRot; blade.localScale = bladeHomeScale;
-            }
+            if (bladeHome != null) BladeHome();
             else Destroy(blade.gameObject); // its item is gone
             blade = null; bladeHome = null;
         }

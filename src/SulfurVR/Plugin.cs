@@ -9,7 +9,7 @@ namespace SulfurVR
     {
         public const string Guid = "NathanKneT.SulfurVR";
         public const string Name = "SULFUR: Sanctum VR";
-        public const string Version = "0.5.0";
+        public const string Version = "0.6.0";
 
         internal static ManualLogSource Log;
         internal static GameObject Host;
@@ -41,6 +41,7 @@ namespace SulfurVR
                 Hands.BarrelAssist.Patch(harmony);
                 Hands.WristGear.Patch(harmony);
                 Hands.AmuletStow.Patch(harmony);
+                Hands.QuickSwap.Patch(harmony);
                 Hands.InteractReach.Patch(harmony);
                 UI.InventoryPointer.Patch(harmony);
                 // The game's render features, looked up by name: a game update that renames one must not stop the
@@ -53,9 +54,15 @@ namespace SulfurVR
                 Hands.GunWall.Patch(harmony);
                 try { Hands.BladeHits.Patch(harmony); }
                 catch (System.Exception e) { Log.LogWarning("Melee: the game's melee code could not be patched (" + e.GetType().Name + ": " + e.Message + "); melee hits stay the game's own."); }
+                try { Hands.MeleeAnim.Patch(harmony); }
+                catch (System.Exception e) { Log.LogWarning("Melee: the game animation mode could not be patched (" + e.GetType().Name + ": " + e.Message + "); its hits may be aimed from the body."); }
                 VR.LadderClimb.Patch(harmony);
+                try { Hands.RosarySlow.Patch(harmony); }
+                catch (System.Exception e) { Log.LogWarning("Rosary slow motion: GameManager could not be patched (" + e.GetType().Name + ": " + e.Message + "); time is never slowed."); }
                 try { Hands.MowlockHands.Patch(harmony); }
                 catch (System.Exception e) { Log.LogWarning("Mowlock: the game's Mowlock code could not be patched (" + e.GetType().Name + ": " + e.Message + "); the Mowlock stays as on a flat screen."); }
+                try { Hands.Scopes.Patch(harmony); }
+                catch (System.Exception e) { Log.LogWarning("Scopes: SetScopeState could not be patched (" + e.GetType().Name + ": " + e.Message + "); holo glass may stay opaque."); }
                 Host.AddComponent<VR.HeadRig>();
                 Host.AddComponent<VR.BodyFollow>();
                 Host.AddComponent<Input.VirtualGamepad>();
@@ -72,6 +79,7 @@ namespace SulfurVR
                 Host.AddComponent<Hands.HandRig>();
                 Host.AddComponent<Hands.TwoHand>();
                 Host.AddComponent<Hands.MowlockHands>();
+                Host.AddComponent<Hands.Scopes>();
                 Host.AddComponent<Hands.CharmPull>();
                 Host.AddComponent<Hands.BarrelAssist>();
                 Host.AddComponent<Hands.Throwing>();

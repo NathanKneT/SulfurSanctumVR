@@ -59,7 +59,7 @@ New-Item -ItemType Directory -Force -Path $pluginDst, $modelsDst, $nativeDst, $s
 foreach ($f in 'INSTALL.bat', 'install.ps1', 'UNINSTALL.bat', 'uninstall.ps1') {
     Copy-Item (Join-Path $PSScriptRoot $f) $stage -Force
 }
-foreach ($f in 'README.md', 'LICENSE') {
+foreach ($f in 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.txt') {
     $src = Join-Path $repo $f
     if (Test-Path $src) { Copy-Item $src $stage -Force }
 }

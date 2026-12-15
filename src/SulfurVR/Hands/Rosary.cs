@@ -121,10 +121,12 @@ namespace SulfurVR.Hands
             root = go.transform;
             go.SetActive(false);
             // rosary: its state; rosary deny <n>: a release over medallion n as if empty; rosary slow <x>: the
-            // animations at x speed (captures of a flight or a flash, which last less than the commands' polling).
+            // animations at x speed (captures of a flight or a flash, which last less than the commands' polling);
+            // rosary slow [pause|resume|game <x>]: the slow motion of time while it is open (RosarySlow).
             Dev.DevCommands.Register("rosary", a =>
             {
                 if (a.Length >= 2 && a[0] == "deny") return TestDeny(int.Parse(a[1]) - 1);
+                if (a.Length >= 1 && a[0] == "slow" && (a.Length == 1 || char.IsLetter(a[1][0]))) return RosarySlow.Command(a);
                 if (a.Length >= 2 && a[0] == "slow") { animSpeed = Mathf.Clamp(float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture), 0.02f, 1f); return "animations at " + animSpeed + "x"; }
                 return Info();
             });
@@ -144,7 +146,8 @@ namespace SulfurVR.Hands
         private float nextLabel;
         private void Update()
         {
-            RosaryFeedback.Tick();
+            RosarySlow.Tick(); // first, and before the VR check: VR turned off (or a failing tick below) still gives time back
+            try { RosaryFeedback.Tick(); } catch (System.Exception e) { Plugin.Log.LogWarning("Rosary feedback: " + e.Message); }
             if (!VR.XRBoot.Active) return;
             // Built as soon as the hands are, so the bracelet is on the wrist before the rosary is ever opened.
             if (!built && Time.unscaledTime >= nextBuild) TryBuild();
