@@ -9,7 +9,7 @@ namespace SulfurVR
     {
         public const string Guid = "NathanKneT.SulfurVR";
         public const string Name = "SULFUR: Sanctum VR";
-        public const string Version = "0.6.1";
+        public const string Version = "0.6.2";
         // The game version this build was tested on. Game updates rename members the mod reads (1.1 broke the rosary and the scopes).
         public const string TestedGameVersion = "1.1.2";
 
@@ -35,6 +35,8 @@ namespace SulfurVR
             {
                 var harmony = new HarmonyLib.Harmony(Guid);
                 VR.ComfortPatches.Apply(harmony);
+                try { VR.XRBoot.Patch(harmony); }
+                catch (System.Exception e) { Log.LogWarning("Render quality: the render pipeline could not be patched (" + e.GetType().Name + ": " + e.Message + "); it has no effect."); }
                 Input.VirtualGamepad.Patch(harmony);
                 Input.ButtonIcons.Patch(harmony);
                 Input.VRBindings.Patch(harmony);

@@ -34,7 +34,7 @@ namespace SulfurVR.UI
         private readonly HashSet<Canvas> converted = new HashSet<Canvas>();
         private float nextScan;
         private bool wasMenu;
-        private float panelYaw;
+        private float panelYaw, lastBodyYaw;
         private bool placed;
 
         private void Awake()
@@ -774,6 +774,11 @@ namespace SulfurVR.UI
             }
             Vector3 head = VR.HeadRig.HeadWorldPosition;
             float headYaw = VR.HeadRig.HeadWorldRotation.eulerAngles.y;
+            // The HUD turns with the body: only the head's own turns are followed late (below). Followed late too, a stick
+            // turn left the panel up to 30 degrees behind, its health bar out of view (seen without a headset, 23 December).
+            float bodyYaw = VR.HeadRig.AnchorYaw.eulerAngles.y;
+            if (!MenuOpen) panelYaw += Mathf.DeltaAngle(lastBodyYaw, bodyYaw);
+            lastBodyYaw = bodyYaw;
             if (!placed || MenuOpen != wasMenu) { panelYaw = headYaw; placed = true; }
             wasMenu = MenuOpen;
 

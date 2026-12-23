@@ -70,6 +70,9 @@ namespace SulfurVR.Hands
         private static WeaponSide dualPendingSide = WeaponSide.Right;
         private Transform blade, amuletPivot;   // the melee weapon's blade; the amulet's hanging point
         private Transform bladeHome;            // where the blade belongs in the item (its glove's wrist)
+        private BoneBlade boneBlade;            // the blade is a bone of its item, never moved out of it (FreeSwing; else null)
+        private Transform heldBone;             // the held melee weapon's own bone, whatever the mode (BoneBlade; else null)
+        private static readonly HashSet<string> NoBlade = new HashSet<string>(); // melee weapons logged as without one
         private bool animMeleeNow;              // this frame's item is placed by PlaceAnimatedMelee
         private Transform meleeTip;             // a melee weapon's MeleeCollider (MeleeAnim's log: how near the eyes the swing comes)
         private Vector3 bladeHomePos, bladeHomeScale;
@@ -94,7 +97,10 @@ namespace SulfurVR.Hands
             public bool OnWrist;       // carried by the holding glove's wrist (as in Bind): in the hand whatever it does
             public Transform[] Bones;  // a skinned mesh's bones; else
             public Mesh Mesh;          // the mesh's own shape
-            public Bounds B;
+            public Bounds B, Box;      // where it is; the same in the item's frame (MarkSpares)
+            public Transform At;       // what moves it, its middle there and how far it reaches (Anchor: a gun's spare parts)
+            public Vector3 Mid;
+            public float Half;
         }
         private readonly List<Watch> watched = new List<Watch>();
         private readonly List<Renderer> strays = new List<Renderer>();
@@ -106,7 +112,7 @@ namespace SulfurVR.Hands
         // The file is dropped with another version of the judging rules, of the mod or of the game, or when asked
         // (VRConfig.ResetHandStrays, "handstrays clear"): a wrong judgement does not last.
         private static string StrayFile => System.IO.Path.Combine(BepInEx.Paths.ConfigPath, Dev.TestMode.Active ? "SulfurVR.handstrays.test" : "SulfurVR.handstrays");
-        private const int StrayFormat = 2; // the judging rules and the keys: raise when they change
+        private const int StrayFormat = 3; // the judging rules and the keys: raise when they change
         private static string StrayStamp => $"version {StrayFormat} {Plugin.Version} {Application.version}";
         private static bool strayFileRead;
         private readonly List<Renderer> remembered = new List<Renderer>();          // this item's meshes hidden from StrayNames
@@ -121,10 +127,15 @@ namespace SulfurVR.Hands
         private float nextOwnTry, ownLength;
 
         public static Holdable Held => Instance != null ? Instance.cached : null;
-        /// <summary>A melee blade is drawn, in the weapon hand.</summary>
-        public static bool BladeOut => Instance != null && Instance.cached != null && Instance.blade != null;
-        /// <summary>The drawn blade (moved under the own weapon hand, out of its item), or null.</summary>
+        /// <summary>A melee blade is drawn, in the weapon hand. Not once it is put away: without a gun to go back to, the
+        /// game selects nothing and keeps the hidden blade as its current item.</summary>
+        public static bool BladeOut => Instance != null && Instance.cached != null && Instance.blade != null && Instance.cached.IsSelected;
+        /// <summary>The drawn blade, or null: moved under the own weapon hand, out of its item (the wakizashi), or the
+        /// item's own bone, the item placed so that it is in that hand (FreeSwing only: BoneBlade).</summary>
         public static Transform Blade => BladeOut ? Instance.blade : null;
+        /// <summary>The drawn blade follows the tracked hand this frame (BladeHits, right after LateUpdate). False for a bone
+        /// blade not placed there: the game's animation moves it then, which is no swing. Not checked for the wakizashi.</summary>
+        internal static bool BladeInHand => BladeOut && (Instance.boneBlade == null || Instance.boneInHand);
         /// <summary>The amulet floats in front of the player (the game brought it out: it speaks, or it is used).</summary>
         public static bool AmuletOut => Instance != null && Instance.cached != null && Instance.amuletItem && Instance.AmuletSpeaking();
 
@@ -275,6 +286,7 @@ namespace SulfurVR.Hands
             });
             Dev.DevCommands.Register("handinfo", a => Info());
             Dev.DevCommands.Register("holdcheck", HoldCheckCommand);
+            Dev.DevCommands.Register("reload", ReloadCommand);
             // handstrays [clear]: the throwables' meshes remembered as away from the hand (and how many kept with it);
             // clear forgets both lists and deletes their file, as on a fresh install, so the next stacks are judged
             // again (the held one keeps its hidden meshes).
@@ -701,43 +713,6 @@ namespace SulfurVR.Hands
             }
         }
 
-        // The ammo props a gun's reload animation brings around the view (the "Fake" magazines and the like): in the flat
-        // game its weapon camera never shows them, in VR a big model orbits the eyes. Hidden while the gun reloads when
-        // named as such or when they are near the eyes and away from the hands; shown back as the reload ends.
-        private readonly HashSet<Renderer> reloadHidden = new HashSet<Renderer>();
-        private void HideReloadProps(Holdable held)
-        {
-            var w = held as Weapon;
-            bool reloading = w != null && !(held is ThrowableWeapon) && w.isReloading;
-            if (!reloading)
-            {
-                if (reloadHidden.Count == 0) return;
-                foreach (var r in reloadHidden) if (r != null) { Hidden.Remove(r); r.enabled = true; }
-                reloadHidden.Clear();
-                return;
-            }
-            Vector3 eyes = VR.HeadRig.HeadWorldPosition;
-            foreach (var r in held.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r == null || !(r is MeshRenderer || r is SkinnedMeshRenderer) || r.name.StartsWith("Hand") || r.name.StartsWith("Arm") || r.name.StartsWith("Capsule")) continue;
-                if (reloadHidden.Contains(r) || Hidden.Contains(r)) continue;
-                bool fake = r.name.IndexOf("Fake", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                bool nearEyes = false;
-                if (!fake && r.enabled)
-                {
-                    Vector3 c = r.bounds.center;
-                    float eyeD = Vector3.Distance(c, eyes);
-                    float handD = float.MaxValue;
-                    foreach (var g in new[] { itemLeft, itemRight })
-                        if (g != null && g.Complete) handD = Mathf.Min(handD, Vector3.Distance(c, g.Wrist.position));
-                    nearEyes = eyeD < 0.5f && handD > 0.25f;
-                }
-                if (!fake && !nearEyes) continue;
-                reloadHidden.Add(r);
-                Hidden.Add(r);
-            }
-            foreach (var r in Hidden) if (r != null && r.enabled && reloadHidden.Contains(r)) r.enabled = false;
-        }
         /// <summary>Called as a camera (the headset's, the spectator's) starts drawing: what the rig hides stays off even if
         /// the game's own per-camera pass turned it on for a camera that is not the player's.</summary>
         internal static void EnforceHidden()
@@ -750,9 +725,10 @@ namespace SulfurVR.Hands
 
         // The spectator's camera only (headset test, 3 December: on the desktop view the flat game's arms showed over the
         // VR hands, a long sleeve across the frame with the katana, and the dual pistols' spare magazines floated in
-        // view): while it draws, what the rig hides, the held item's arms ("Arm.*") and its "Fake" magazines (parked
-        // away from the hands by the flat game's reload) are forced off; given back as it ends, so the headset's eyes
-        // draw exactly as before. forceRenderingOff, not enabled: the game turns its renderers on and off itself.
+        // view): while it draws, what the rig hides, the held item's arms ("Arm.*") and its "Fake" magazines
+        // while the flat game parks them away from the gun (some guns' only magazine has that name: FakeInPlay) are
+        // forced off; given back as it ends, so the headset's eyes draw exactly as before. forceRenderingOff, not
+        // enabled: the game turns its renderers on and off itself.
         private static readonly List<Renderer> spectatorOff = new List<Renderer>();
         internal static void SpectatorPass(bool on)
         {
@@ -770,7 +746,7 @@ namespace SulfurVR.Hands
             {
                 if (r == null) continue;
                 string n = r.name;
-                if (n.StartsWith("Arm") || n.IndexOf("Fake", System.StringComparison.OrdinalIgnoreCase) >= 0) ForceOff(r);
+                if (n.StartsWith("Arm") || n.IndexOf("Fake", System.StringComparison.OrdinalIgnoreCase) >= 0 && !Instance.FakeInPlay(r)) ForceOff(r);
             }
             if (Instance != null)
                 foreach (var b in Instance.bezierArms) if (b.ArmLike && b.Line != null) ForceOff(b.Line);
@@ -785,6 +761,7 @@ namespace SulfurVR.Hands
         {
             GunRecoil.Step(); // the recoil moves here only, once a frame (GunRecoil.Step)
             AmuletStow.Tick(); // whether the medallion is still out, before it is placed
+            boneInHand = false; // set by Place, unless it cannot (no head pose, hand not tracked)
             Place();
         }
 
@@ -798,7 +775,8 @@ namespace SulfurVR.Hands
             Player p = gm != null ? gm.PlayerScript : null;
             bool playing = p != null && p.playerCamera != null && p.playerCamera.isActiveAndEnabled && !VR.Cinema.Active;
             Holdable held = playing && p.equipmentManager != null && p.weaponsRoot != null ? p.equipmentManager.CurrentHoldable : null;
-            if (held != cached) Bind(held);
+            // MeleeMode switched with a bone blade out: bound again, as when it is drawn (gloves, meshes watched).
+            if (held != cached || (heldBone != null && (boneBlade != null) == MeleeAnim.On(held as Weapon))) Bind(held);
 
             bool lh = VRConfig.LeftHanded;
             bool showLeft = !VR.Cinema.Active, showRight = showLeft;
@@ -823,7 +801,7 @@ namespace SulfurVR.Hands
                 else if (blade != null) // the blade goes in the own weapon hand, below
                 {
                     ScaleRoot(p.weaponsRoot, false);
-                    placed = HandTarget(lh, TargetLength, out _, out _, out _);
+                    placed = boneBlade != null ? boneInHand = PlaceBoneBlade(p.weaponsRoot, lh) : HandTarget(lh, TargetLength, out _, out _, out _);
                 }
                 else if (dualPistols)
                 {
@@ -842,7 +820,7 @@ namespace SulfurVR.Hands
                 // Both hands on the gun: the item's off-hand glove on its front stands for the free hand (TwoHand).
                 if (!dualPistols && ShowOther(held)) { if (lh) showRight = false; else showLeft = false; }
                 FindStrays(held, placed);
-                HideReloadProps(held);
+                TendSpares(held);
                 EnforceHidden();
                 foreach (var r in Hidden) if (r != null && r.enabled) r.enabled = false;
                 if (dualPistols)
@@ -864,7 +842,10 @@ namespace SulfurVR.Hands
                 if (showLeft) showLeft = PlaceOwn(true);
                 if (showRight) showRight = PlaceOwn(false);
                 own.Show(showLeft, showRight);
-                if (blade != null && held != null && !animMelee) PlaceBlade(lh);
+                if (blade != null && held != null && !animMelee)
+                {
+                    if (boneBlade == null) PlaceBlade(lh); // else placed with its item, above
+                }
                 else if (blade != null && bladeHome != null && blade.parent != bladeHome) BladeHome(); // GameAnimation: on its glove
             }
             if (buzzAt >= 0f && Time.unscaledTime >= buzzAt) { buzzAt = -1f; SteamVRInput.Haptic(!lh, 0.07f, 0.55f, 70f); }
@@ -1359,6 +1340,7 @@ namespace SulfurVR.Hands
             arms.Clear();
             ClearBezierArms();
             StopWatching();
+            ForgetSpares();
             RestoreBoxOffscreen();
             frontItem = boxItem = boxPartsOf = null; // each draw is judged again, even of the same instance (the game reuses them)
             foreach (var r in strays) Hidden.Remove(r); // the item that goes is put away by the game; its next time is judged again
@@ -1375,7 +1357,7 @@ namespace SulfurVR.Hands
             DualSide = WeaponSide.Right;
             ClearDualTriggers();
             GunRecoil.Reset();
-            blade = amuletPivot = null;
+            blade = amuletPivot = heldBone = null;
             itemLayer = -1;
             if (held == null) { AmuletRaised = false; AmuletStow.Gone(null); return; }
 
@@ -1392,7 +1374,7 @@ namespace SulfurVR.Hands
             freeHandItem = !dualPistols && !hasR && hasL;
 
             // Which glove holds the item (GripsLeft): a gun's trigger hand, else the one whose wrist carries its meshes.
-            bool gun = IsGun(held);
+            bool gun = heldGun = IsGun(held);
             bool wantLeft = GripsLeft(held, itemLeft, itemRight, gun, out int onL, out int onR, out bool meshesLeft);
             gripLeft = !dualPistols && wantLeft && !freeHandItem;
 
@@ -1433,11 +1415,15 @@ namespace SulfurVR.Hands
             if (weapon != null && weapon.IsMelee && grip.Wrist != null)
                 foreach (var r in held.GetComponentsInChildren<MeshRenderer>(true))
                     if (!r.name.StartsWith("Capsule") && r.transform.IsChildOf(grip.Wrist)) { blade = r.transform; break; }
+            if (weapon != null && weapon.IsMelee && blade == null && !amuletItem) FindBoneBlade(weapon);
             if (blade != null)
             {
                 foreach (var g in new[] { itemLeft, itemRight }) if (g?.Renderer != null) Hidden.Add(g.Renderer);
-                bladeHome = blade.parent;
-                bladeHomePos = blade.localPosition; bladeHomeRot = blade.localRotation; bladeHomeScale = blade.localScale;
+                if (boneBlade == null)
+                {
+                    bladeHome = blade.parent;
+                    bladeHomePos = blade.localPosition; bladeHomeRot = blade.localRotation; bladeHomeScale = blade.localScale;
+                }
             }
 
             // The item's other meshes are watched where they are drawn (FindStrays). What the hand rig hides itself (arms,
@@ -1452,6 +1438,12 @@ namespace SulfurVR.Hands
                 {
                     if (!(r is MeshRenderer || r is SkinnedMeshRenderer) || r.name.StartsWith("Hand") || r.name.StartsWith("Arm") || r.name.StartsWith("Capsule")) continue;
                     if (blade != null && r.transform.IsChildOf(blade)) continue;
+                    if (boneBlade != null && BoneBlade.Moves(blade, r))
+                    {
+                        // The weapon itself: never a stray. Its fixed box is made for the flat view: its real bounds here.
+                        KeepOffscreen((SkinnedMeshRenderer)r);
+                        continue;
+                    }
                     string key = StrayKey(held, r);
                     if (StrayNames.Contains(key)) { strays.Add(r); remembered.Add(r); Hidden.Add(r); continue; }
                     StartWatch(r, key);
@@ -1459,7 +1451,11 @@ namespace SulfurVR.Hands
 
             // Human size: the weapons root scaled so the holding glove is a real hand's size.
             Transform root = StaticInstance<GameManager>.Instance.PlayerScript.weaponsRoot;
-            float localLen = grip.Complete ? Vector3.Distance(root.InverseTransformPoint(grip.Middle1.position), root.InverseTransformPoint(grip.Wrist.position)) : 0f;
+            // A bone blade by the glove the game holds it with: a rig's two gloves can differ (the nunchaku's right one is
+            // 1.7 times its left one).
+            Glove sized = grip;
+            if (boneBlade != null && (boneBlade.GloveLeft ? itemLeft : itemRight).Complete) sized = boneBlade.GloveLeft ? itemLeft : itemRight;
+            float localLen = sized.Complete ? Vector3.Distance(root.InverseTransformPoint(sized.Middle1.position), root.InverseTransformPoint(sized.Wrist.position)) : 0f;
             float parent = root.parent != null ? Mathf.Abs(root.parent.lossyScale.x) : 1f;
             itemScale = localLen > 1e-5f ? TargetLength / (localLen * parent) : 1f;
             CacheBezierArms(held);
@@ -1701,14 +1697,7 @@ namespace SulfurVR.Hands
                 return any;
             }
             if (w.Mesh == null) return false;
-            Matrix4x4 m = w.R.transform.localToWorldMatrix;
-            Bounds l = w.Mesh.bounds;
-            Vector3 e = l.extents;
-            var size = new Vector3(
-                Mathf.Abs(m.m00) * e.x + Mathf.Abs(m.m01) * e.y + Mathf.Abs(m.m02) * e.z,
-                Mathf.Abs(m.m10) * e.x + Mathf.Abs(m.m11) * e.y + Mathf.Abs(m.m12) * e.z,
-                Mathf.Abs(m.m20) * e.x + Mathf.Abs(m.m21) * e.y + Mathf.Abs(m.m22) * e.z);
-            b = new Bounds(m.MultiplyPoint3x4(l.center), 2f * size);
+            b = BoxIn(w.R.transform.localToWorldMatrix, w.Mesh.bounds);
             return true;
         }
 
@@ -1728,7 +1717,8 @@ namespace SulfurVR.Hands
         //   Until a mesh is judged for the first time ever, it is hidden for now when it is far (HideForNow);
         // - any other item (a gun, a blade's leftovers) loses only a mesh near the eyes, beyond the hand's reach and
         //   behind it (where the flat game's camera was; a rifle held up beside the face keeps its front sight), away
-        //   longer, and for this time only: it depends on how the item is held.
+        //   longer, and for this time only: it depends on how the item is held. Not judged during a reload, whose
+        //   animation moves parts about and brings such a mesh to the gun (TendSpares shows it then).
         // Judged once a frame, only with the item in the tracked hand.
         private void FindStrays(Holdable held, bool placed)
         {
@@ -1739,7 +1729,7 @@ namespace SulfurVR.Hands
             if ((watched.Count > 0 || remembered.Count > 0 && !handFound) && frame != judgedFrame)
             {
                 judgedFrame = frame;
-                bool calm = hand != null && placed && (!inPalm || Throwing.HandAtRest);
+                bool calm = hand != null && placed && (inPalm ? Throwing.HandAtRest : !Reloading(held));
                 calmRun = calm ? calmRun + 1 : 0;
                 Judge(held, calm ? hand.position : Vector3.zero, inPalm, calm && calmRun >= CalmFrames, frame);
             }
@@ -1889,6 +1879,7 @@ namespace SulfurVR.Hands
                     EndForNow(w); // hidden for good from now on (strays, in the hidden set before it is drawn)
                     strays.Add(r);
                     if (inPalm) changed |= StrayNames.Add(w.Key);
+                    else { Anchor(w); sparesMarked = false; } // a gun's spare round or magazine: a reload may show it
                     Plugin.Log.LogInfo($"[hands] {held.name}: {r.name} hidden, {(inPalm ? "not in the hand" : "in front of the eyes")}: drawn {fromHand:0.00} m " +
                                        $"from the hand that holds the item, {fromEyes:0.00} m from the eyes ({r.GetType().Name} at {Dev.DevCommands.PathOf(r.transform)}).");
                 }
@@ -1904,7 +1895,9 @@ namespace SulfurVR.Hands
             }
             if (kept != null) Plugin.Log.LogInfo($"[hands] {held.name}: kept with the hand (distance from its wrist): {string.Join(", ", kept)}.");
             if (changed) SaveStrays();
-            if (watched.TrueForAll(w => w.Done || w.R == null)) StopWatching();
+            if (!watched.TrueForAll(w => w.Done || w.R == null)) return;
+            if (heldGun) MarkSpares(held);
+            StopWatching();
         }
 
         // The remembered strays judged anew (the palm stayed empty at rest without them): hidden for now meanwhile, so
@@ -2060,6 +2053,73 @@ namespace SulfurVR.Hands
             blade.SetPositionAndRotation(palm - along * (0.08f * unit), rot);
         }
 
+        // A melee weapon whose blade is on no wrist: its bone, if known. It is the blade only in FreeSwing: in
+        // GameAnimation the item's glove holds the weapon.
+        private void FindBoneBlade(Weapon w)
+        {
+            var known = BoneBlade.Of(w.name);
+            heldBone = known?.Find(w.transform);
+            if (heldBone == null)
+            {
+                if (NoBlade.Add(w.name))
+                    Plugin.Log.LogInfo($"[melee] {w.name}: {(known == null ? "not a melee weapon the mod knows" : "its bone " + known.Bone + " not found")}: " +
+                                       "in FreeSwing it is held by the game's glove and its hits stay the game's own.");
+                return;
+            }
+            if (MeleeAnim.On(w)) return;
+            boneBlade = known;
+            blade = heldBone;
+            bladeHome = null;
+            freeHandItem = false; // in the weapon hand, whichever glove the game gives it
+        }
+
+        // The weapon hand as last tracked, in the body's frame, and which hand it was (PlaceBoneBlade).
+        private Vector3 seenWrist, seenF, seenN;
+        private bool handSeen, seenLeft;
+        private bool boneInHand; // the bone blade was put in the tracked hand this frame (BladeInHand)
+
+        // A bone blade in the own weapon hand, as PlaceBlade holds the wakizashi. The bone stays in its item (the game's
+        // animator moves it, the meshes follow a whole skeleton): the item is turned and moved so that the bone lands in
+        // the hand, whatever the game's attack animation does with it. From the hand's target, where the own glove is
+        // placed right after. A hand no longer tracked keeps its last place on the body: left alone, the item would play
+        // the attack ahead of the eyes. False then: BladeHits follows no swing meanwhile.
+        private bool PlaceBoneBlade(Transform root, bool lh)
+        {
+            Quaternion body = VR.HeadRig.AnchorYaw;
+            bool tracked = HandTarget(lh, TargetLength, out Vector3 wrist, out Vector3 f, out Vector3 n);
+            if (tracked)
+            {
+                Quaternion inv = Quaternion.Inverse(body);
+                seenWrist = inv * (wrist - VR.HeadRig.AnchorPosition); seenF = inv * f; seenN = inv * n;
+                handSeen = true;
+                seenLeft = lh;
+            }
+            else if (handSeen && seenLeft == lh) { wrist = VR.HeadRig.AnchorPosition + body * seenWrist; f = body * seenF; n = body * seenN; }
+            else return false;
+            Vector3 s = Vector3.Cross(n, f) * (lh ? 1f : -1f);
+            Vector3 palm = wrist + f * (0.5f * TargetLength) - n * (0.16f * TargetLength);
+            Quaternion rot = Quaternion.LookRotation(s * 0.85f + f * 0.5f, f * 0.85f - s * 0.5f)
+                           * Quaternion.Inverse(Quaternion.LookRotation(boneBlade.Along, boneBlade.Edge));
+            root.rotation = rot * Quaternion.Inverse(blade.rotation) * root.rotation;
+            root.position += palm - blade.TransformPoint(boneBlade.Local(boneBlade.Grip));
+            return tracked;
+        }
+
+        /// <summary>The drawn blade's line when the game gives none: its ends in the blade's local units, how far past the
+        /// tip it reaches (m) and its radius. False for a blade that is not in the table (BoneBlade).</summary>
+        internal static bool BladeLine(Transform of, out Vector3 root, out Vector3 tip, out float extension, out float radius)
+        {
+            root = tip = Vector3.zero;
+            extension = radius = 0f;
+            var b = BladeOut && Instance.blade == of ? Instance.boneBlade : null;
+            if (b == null) return false;
+            root = b.Local(b.Root);
+            tip = b.Local(b.Tip);
+            extension = Mathf.Max(0f, b.Reach - Vector3.Distance(of.TransformPoint(b.Local(b.Grip)), of.TransformPoint(tip)));
+            radius = b.Radius;
+            return true;
+        }
+
         // "MeleeMode = GameAnimation" (MeleeAnim). The whole item is placed, the blade left to its glove and the game's
         // animation (whatever carries it: the wakizashi's mesh on the glove's wrist, the katana's elsewhere): at rest in
         // the player's hand (a blade found on a wrist: drawn exactly as in FreeSwing, the own glove holding it; else the
@@ -2121,6 +2181,7 @@ namespace SulfurVR.Hands
 
         private void GiveBladeBack()
         {
+            if (boneBlade != null) { boneBlade = null; blade = null; return; } // it never left its item
             if (blade == null) return;
             if (bladeHome != null) BladeHome();
             else Destroy(blade.gameObject); // its item is gone

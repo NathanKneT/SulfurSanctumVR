@@ -36,6 +36,7 @@ namespace SulfurVR
         public static ConfigEntry<InteractFrom> InteractWith;
         public static ConfigEntry<MeleeStyle> MeleeMode;
         public static ConfigEntry<float> GripPitch, HandSize, GripForward, GripUp, GripRight, RenderScale;
+        public const float RenderScaleMin = 0.3f, RenderScaleMax = 1.2f; // down to 30 %: a standalone headset (issue #5)
         public static ConfigEntry<int> ConfigVersion;
         public static ConfigEntry<HudMode> Hud;
         public static ConfigEntry<bool> RecordSessions, PhysicalCrouch, ResetHandStrays, KeepGameFrameCap;
@@ -64,11 +65,12 @@ namespace SulfurVR
                 "Always: always VR (starts SteamVR). Never: flat. " +
                 "--vr / --novr in Steam's launch options override this.");
             WorldScale = cfg.Bind("General", "WorldScale", 1f,
-                "How big the world feels (1 = the game's own scale, below 1 = the world looks bigger).");
+                "How far your real moves carry in the game: head and hands (1 = as in reality, below 1 = farther, above 1 = less).");
 
             Preset = cfg.Bind("Comfort", "Preset", ComfortPreset.Standard,
                 "Comfort: snap turns, strong vignette, reduced screen effects. Standard: snap turns, light vignette. " +
-                "Veteran: smooth turning, no vignette. Custom: anything else (set when one of the settings below is changed).");
+                "Veteran: smooth turning, no vignette. Custom: anything else (set when one of the settings below is changed). " +
+                "Pick it in the game (VR Options): it then sets turning, vignette, screen effects and cutscenes. Changed here alone, it does nothing.");
             TurnMode = cfg.Bind("Comfort", "TurnMode", SulfurVR.TurnMode.Snap, "Right stick turning: Snap (steps) or Smooth.");
             SnapTurnAngle = cfg.Bind("Comfort", "SnapTurnAngle", 45f, "Degrees per snap turn.");
             SmoothTurnSpeed = cfg.Bind("Comfort", "SmoothTurnSpeed", 150f, "Degrees per second for smooth turning.");
@@ -161,12 +163,12 @@ namespace SulfurVR
                                       "hand braces the gun (0 = none, exactly the hand; 1 = as much as BothHands smooths). " +
                                       "Slow tremor only: a fast swing always follows at once.",
                                       new AcceptableValueRange<float>(0f, 1f)));
-            RenderScale = cfg.Bind("General", "RenderScale", 0.8f,
-                "Rendering resolution, times SteamVR's own (0.5 to 1.2). Lower it if the hands or moving things stutter: the " +
+            RenderScale = cfg.Bind("General", "RenderScale", 1f,
+                "Rendering resolution, times SteamVR's own (0.3 to 1.2). Lower it if the hands or moving things stutter: the " +
                 "headset then had to drop to half its refresh rate (PS VR2 at 120 Hz leaves 8.3 ms a frame).");
             KeepGameFrameCap = cfg.Bind("General", "KeepGameFrameCap", false,
                 "Off (default): the headset paces the frames, the game's vsync and frame cap are turned off. On: the game's own "+
-                "vsync and frame cap settings apply in VR too. Try it if the game stutters on a standalone or streamed headset; "+
+                "vsync and frame cap settings apply in VR too. It may help if the game stutters on a standalone or streamed headset; "+
                 "on a PC with a monitor, vsync can halve the frame rate.");
             ConfigVersion = cfg.Bind("General", "ConfigVersion", 1, "Internal: lets new versions update old defaults. Do not change.");
             if (ConfigVersion.Value < 2)
@@ -202,6 +204,13 @@ namespace SulfurVR
                 InventoryHandGrab.Value = false;
                 ConfigVersion.Value = 4;
             }
+            if (ConfigVersion.Value < 5)
+            {
+                // Until 0.6.1 the setting did nothing: its old default, saved in every settings file, would now blur the
+                // picture of players who never touched it.
+                if (Mathf.Approximately(RenderScale.Value, 0.8f)) RenderScale.Value = 1f;
+                ConfigVersion.Value = 5;
+            }
             // Teaching the VR controls (UI/VRMenu.Controls.cs, UI/ControlHints.cs).
             ControlHints = cfg.Bind("Interface", "ControlHints", true,
                 "Button hints in the game's own hint box, once each, the first time something can be done in VR: a throw, " +
@@ -231,7 +240,7 @@ namespace SulfurVR
             SpectatorHideVignette = cfg.Bind("Spectator", "HideVignette", true,
                 "Hide the comfort vignette in the desktop spectator window while keeping it active inside your headset.");
             CleanFrameKey = cfg.Bind("Filming", "CleanFrameKey", "F2",
-                "Keyboard key to toggle clean filming mode (hides aim dot, button hints, loot lines and edge rings; keeps hands, rosary and amulet).");
+                "Keyboard key to toggle clean filming mode (hides aim dot, button hints and loot lines, and the edge rings in the spectator view; keeps hands, rosary and amulet).");
         }
 
         // Comfort presets. Each sets the comfort settings above; changing any of them by hand makes the preset Custom.

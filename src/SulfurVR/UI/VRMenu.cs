@@ -58,6 +58,7 @@ namespace SulfurVR.UI
                 var f = typeof(VRConfig).GetField(a[0]);
                 if (!(f?.GetValue(null) is BepInEx.Configuration.ConfigEntryBase e)) throw new Exception("no setting " + a[0]);
                 e.SetSerializedValue(a[1]);
+                if (a[0] == "RenderScale") VR.XRBoot.ApplyRenderScale();
                 Refresh();
                 return $"{a[0]} = {e.BoxedValue}";
             });
@@ -194,7 +195,7 @@ namespace SulfurVR.UI
 
             Text(frame, "Title", new Vector2(0f, 405f), new Vector2(1400f, 80f), "VR OPTIONS", 58f, Gold, TextAlignmentOptions.Center);
             Text(frame, "Hint", new Vector2(0f, 352f), new Vector2(1500f, 40f),
-                "A preset sets turning, vignette and screen effects at once. Everything below can be changed on its own.", 24f, Dim, TextAlignmentOptions.Center);
+                "A preset sets turning, vignette, screen effects and cutscenes at once. Everything below can be changed on its own.", 24f, Dim, TextAlignmentOptions.Center);
 
             // Presets
             Text(frame, "PresetLabel", new Vector2(-620f, 272f), new Vector2(360f, 70f), "Comfort preset", 34f, Gold, TextAlignmentOptions.Left);
@@ -269,7 +270,7 @@ namespace SulfurVR.UI
                 d => { VRConfig.WorldScale.Value = Mathf.Clamp(Mathf.Round((VRConfig.WorldScale.Value + 0.05f * d) * 20f) / 20f, 0.7f, 1.3f); });
             y -= step;
             Row(frame, rx, y - step, "Render quality", () => $"{VRConfig.RenderScale.Value * 100f:0}%",
-                d => { VRConfig.RenderScale.Value = Mathf.Clamp(Mathf.Round((VRConfig.RenderScale.Value + 0.1f * d) * 10f) / 10f, 0.5f, 1.2f); VR.XRBoot.ApplyRenderScale(); });
+                d => { VRConfig.RenderScale.Value = Mathf.Clamp(Mathf.Round((VRConfig.RenderScale.Value + 0.1f * d) * 10f) / 10f, VRConfig.RenderScaleMin, VRConfig.RenderScaleMax); VR.XRBoot.ApplyRenderScale(); });
             Row(frame, rx, y, "Hand size", () => $"{VRConfig.HandSize.Value:0}%",
                 d => { VRConfig.HandSize.Value = Mathf.Clamp(VRConfig.HandSize.Value + 5f * d, 70f, 130f); });
 

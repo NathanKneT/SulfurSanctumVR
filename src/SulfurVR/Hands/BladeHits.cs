@@ -24,24 +24,27 @@ namespace SulfurVR.Hands
     // enemy's plane and drops it unless that point is within 25 cm of the enemy's shape.
     //
     // In VR the blade, with its DamageCollider, is in the player's hand and the arm's swing animation is left out
-    // (HandRig.PlaceBlade). But the hit still came from the animation's window, which opens on the animation's clock
-    // after the strike was sent, wherever the hand happens to be by then, and the overlap's hit point followed the
-    // camera, which in Update is the body's (pitch 0: EZCameraShake resets it, HeadRig poses the head later). And the
+    // (HandRig.PlaceBlade; PlaceBoneBlade for the weapons skinned to a bone of their own, all but the wakizashi).
+    // But the hit still came from the animation's window, which opens on the animation's clock after
+    // the strike was sent, wherever the hand happens to be by then, and the overlap's hit point followed the camera,
+    // which in Update is the body's (pitch 0: EZCameraShake resets it, HeadRig poses the head later). And the
     // strike was sent on any fast swing with the blade in hand, but the blade stays in hand through the whole attack
     // animation, when the game takes no new strike: the first swing, from a charged blade, struck; the next ones often
     // buzzed and did nothing.
     //
     // Now, in VR, a real swing of the blade is the damage window:
     // - the blade's line (the game's bladeRoot to bladeTip plus its tipExtension; else the blade's own Root and Tip, else
-    //   its mesh) is followed in the body's frame, so walking, snap turns and teleports never swing it. The tip faster
-    //   than startSpeed starts a swing; slower than endSpeed for EndAfter (or MaxSwing long) ends it. A jump of the
-    //   blade (a recenter, a tracking glitch, a hitch) skips that frame, never ends nor starts a swing. The swings are
+    //   the line measured for it (BoneBlade: the sai, the nunchaku, the bo, the shovel, whose flat attack is an animated
+    //   box and not a sweep), else its mesh) is followed in the body's frame, so walking, snap turns and teleports never
+    //   swing it. The tip faster than startSpeed starts a swing; slower than endSpeed for EndAfter (or MaxSwing long)
+    //   ends it. A jump of the blade (a recenter, a tracking glitch, a hitch) skips that frame, never ends nor starts a
+    //   swing; a bone blade out of the tracked hand starts none, and one under way ends (HandLost). The swings are
     //   followed even when the hits stay the game's ("melee off", the game's code or the MeleeCollider not found), for
     //   the strike;
     // - a swing opens the game's window (SetDamageColliderState: the per-attack hit count, the attack's rumble, spider
     //   webs cut by the DamageCollider) and clears the last swing's hits (Weapon.ClearColliderHits): each swing can hit
     //   each enemy once, as each flat attack does;
-    // - during the swing, the path of 8 points along the blade since the frame before is swept with the game's radius,
+    // - during the swing, the path of 8 points or more along the blade since the frame before is swept with the game's radius,
     //   as the game's own sweep does, but the hit point is on the blade (within 25 cm of the enemy's shape, the game's
     //   tolerance), never on the camera's ray. Enemies go through the game's HitUnit (damage, hit stop, sound,
     //   knockback, rumble, hits per attack), other attack receivers (breakable barrels, hanging goblins) through
@@ -59,7 +62,8 @@ namespace SulfurVR.Hands
     [DefaultExecutionOrder(10020)] // after HandRig (10010) placed the blade this frame
     internal sealed class BladeHits : MonoBehaviour
     {
-        private const int Points = 8;                  // along the blade, as the game's sweep
+        private const int GamePoints = 8, MaxPoints = 12; // along the blade: as the game's sweep, more on a long line (the bo)
+        private const float Spacing = 0.5f;            // m between two points at most: twice InShape, no enemy fits between
         private const float EndAfter = 0.06f, MaxSwing = 0.7f, MaxCooldown = 0.35f;
         private const float Smooth = 0.03f;            // s: the tip's speed is smoothed over about this long
         private const float Jump = 0.5f, JumpSpeed = 25f; // m in one frame at a point, or faster than an arm: a recenter or a glitch
@@ -93,11 +97,12 @@ namespace SulfurVR.Hands
         private Weapon weapon;
         private MeleeCollider mc;
         private Transform lineRoot, lineTip;
-        private Vector3 meshRoot, meshTip;   // the blade's mesh, local, when neither line is found
+        private Vector3 meshRoot, meshTip;   // without them: the line measured for it, else its mesh, local
         private float extension, radius, cooldown;
         private string lineFrom = "";
-        private readonly Vector3[] now = new Vector3[Points], body = new Vector3[Points], lastBody = new Vector3[Points];
-        private bool have;
+        private readonly Vector3[] now = new Vector3[MaxPoints], body = new Vector3[MaxPoints], lastBody = new Vector3[MaxPoints];
+        private int points = GamePoints;
+        private bool have, left;
         private float speed, seen;
 
         // The swing.
@@ -230,16 +235,34 @@ namespace SulfurVR.Hands
             if (b == null || !(HandRig.Held is Weapon w) || !w.IsMelee)
             {
                 have = false;
+                // Switched to GameAnimation: a bone blade is no longer one (BoneBlade), its free swing ends now.
+                if (weapon != null && HandRig.Held == weapon && MeleeAnim.On(weapon)) EndSwing("the game's animation now");
                 if (blade != null && Time.unscaledTime - seen > Gone) Release();
                 return;
             }
             seen = Time.unscaledTime;
-            if (!running) { EndSwing("paused"); have = false; return; }
+            if (!running) { EndSwing("paused"); have = false; speed = 0f; return; } // no swing from the old speed after it
+            // The other hand holds it now: its way from one hand to the other is no swing.
+            if (left != VRConfig.LeftHanded) { left = VRConfig.LeftHanded; EndSwing("the other hand now"); have = false; speed = 0f; }
             if (b != blade || w != weapon) Bind(b, w);
             // GameAnimation (MeleeAnim): the game's swing, strike and hits; the real swings are not followed (a free swing
             // under way when the setting changed is closed, its window with it).
             if (MeleeAnim.On(w)) { EndSwing("the game's animation now"); have = false; return; }
+            if (!HandRig.BladeInHand) { HandLost(); return; }
             Follow();
+        }
+
+        // A bone blade not in the tracked hand this frame (HandRig.BladeInHand): where it is says nothing. No swing starts;
+        // one under way goes on through a short loss, else ends as if the blade had stopped.
+        private void HandLost()
+        {
+            have = false;
+            if (swinging)
+            {
+                slowFor += Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
+                if (slowFor >= EndAfter || Time.unscaledTime - swingStart >= MaxSwing) EndSwing("the hand is not tracked");
+            }
+            if (!swinging) speed = 0f; // an old speed must not start one when the hand is back
         }
 
         private void Bind(Transform b, Weapon w)
@@ -258,7 +281,8 @@ namespace SulfurVR.Hands
             bool fixedOwner = mc != null && mc.attachedTo != w;
             if (fixedOwner) setAttachedTo(mc, w);
 
-            // The blade's line: the game's own sweep line when it is on the blade, else the blade's Root and Tip, else its
+            // The blade's line: the game's own sweep line when it is on the blade, else the blade's Root and Tip, else the
+            // one measured for it (below: its reach and radius too, the game's are only unset defaults there), else its
             // mesh along its length (local Y, as HandRig.PlaceBlade holds it). The swing is followed on it even when the
             // hits stay the game's own (the strike).
             lineRoot = mc != null ? BladeRootRef(mc) : null;
@@ -270,9 +294,16 @@ namespace SulfurVR.Hands
                 lineTip = b.Find("Tip");
                 lineFrom = "the blade's Root and Tip";
             }
+            bool measured = false;
+            float reach = 0f, wide = 0f;
             if (lineRoot == null || lineTip == null)
             {
                 lineRoot = lineTip = null;
+                measured = HandRig.BladeLine(b, out meshRoot, out meshTip, out reach, out wide);
+                lineFrom = "the mod's table";
+            }
+            if (lineRoot == null && !measured)
+            {
                 var mf = b.GetComponent<MeshFilter>();
                 Bounds m = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds : new Bounds(new Vector3(0f, 0.5f, 0f), Vector3.up);
                 meshRoot = new Vector3(m.center.x, m.min.y, m.center.z);
@@ -282,7 +313,11 @@ namespace SulfurVR.Hands
             // Without its MeleeCollider, the game's defaults for the sweep.
             extension = mc != null ? Mathf.Max(0f, TipExtensionRef(mc)) : 0.3f;
             radius = mc != null ? Mathf.Max(0.05f, RadiusRef(mc)) : 0.15f;
+            if (measured) { extension = reach; radius = wide; }
             cooldown = mc != null ? Mathf.Max(0f, CooldownRef(mc)) : 0f;
+            points = GamePoints;
+            Line(now);
+            points = Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(now[0], now[points - 1]) / Spacing) + 1, GamePoints, MaxPoints);
             Line(now);
             if (mc == null)
             {
@@ -291,10 +326,10 @@ namespace SulfurVR.Hands
                 return;
             }
             Plugin.Log.LogInfo($"[melee] {w.name}: {(MeleeAnim.On(w) ? "game animation mode (the game's swing and hits); in FreeSwing: " : "")}hits from the blade {b.name} in the hand; line from {lineFrom}, " +
-                               $"{Vector3.Distance(now[0], now[Points - 1]):0.00} m with the tip's {extension:0.00} m, radius {radius:0.00} m; " +
+                               $"{Vector3.Distance(now[0], now[points - 1]):0.00} m with the tip's {extension:0.00} m, radius {radius:0.00} m; " +
                                $"the game's cooldown {cooldown:0.00} s (used {Mathf.Min(cooldown, MaxCooldown):0.00}), {w.MeleeHitsPerAttackMax} hit(s) per attack; " +
                                $"its MeleeCollider {mc.name} {(mc.transform.IsChildOf(b) ? "on the blade" : "away from the blade")}" +
-                               $"{(fixedOwner ? ", its weapon set (it had none: the blade left the item before it started)" : "")}.");
+                               $"{(fixedOwner ? ", its weapon set (it had none yet)" : "")}.");
         }
 
         private void Release()
@@ -311,7 +346,7 @@ namespace SulfurVR.Hands
             else { a = blade.TransformPoint(meshRoot); z = blade.TransformPoint(meshTip); }
             Vector3 d = z - a;
             if (d.sqrMagnitude > 1e-8f) z += d.normalized * extension;
-            for (int i = 0; i < Points; i++) into[i] = Vector3.Lerp(a, z, i / (float)(Points - 1));
+            for (int i = 0; i < points; i++) into[i] = Vector3.Lerp(a, z, i / (float)(points - 1));
         }
 
         // The body's frame: the anchor (the player's position and yaw) taken out; only the arm moves in it (HandPush).
@@ -321,7 +356,7 @@ namespace SulfurVR.Hands
         private void Follow()
         {
             Line(now);
-            for (int i = 0; i < Points; i++) body[i] = ToBody(now[i]);
+            for (int i = 0; i < points; i++) body[i] = ToBody(now[i]);
             float dt = Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
             if (have)
             {
@@ -330,9 +365,9 @@ namespace SulfurVR.Hands
                 // the same enemy again), and none starts from a jump.
                 float limit = Mathf.Max(Jump, JumpSpeed * dt);
                 bool jump = false;
-                for (int i = 0; i < Points && !jump; i++) jump = (body[i] - lastBody[i]).sqrMagnitude > limit * limit;
+                for (int i = 0; i < points && !jump; i++) jump = (body[i] - lastBody[i]).sqrMagnitude > limit * limit;
                 if (jump) { have = false; jumps++; }
-                else speed = Mathf.Lerp(speed, (body[Points - 1] - lastBody[Points - 1]).magnitude / dt, 1f - Mathf.Exp(-dt / Smooth));
+                else speed = Mathf.Lerp(speed, (body[points - 1] - lastBody[points - 1]).magnitude / dt, 1f - Mathf.Exp(-dt / Smooth));
             }
             if (have)
             {
@@ -353,7 +388,7 @@ namespace SulfurVR.Hands
                         catch (Exception e) { if (sweepErrors++ < 5) Plugin.Log.LogError($"[melee] sweep failed: {e}"); }
                 }
             }
-            for (int i = 0; i < Points; i++) lastBody[i] = body[i];
+            for (int i = 0; i < points; i++) lastBody[i] = body[i];
             have = true;
         }
 
@@ -403,7 +438,7 @@ namespace SulfurVR.Hands
         {
             var gm = StaticInstance<GameManager>.Instance;
             int mask = gm.damageableLayer.value | (doodadLayer >= 0 ? 1 << doodadLayer : 0) | (breakableLayer >= 0 ? 1 << breakableLayer : 0);
-            for (int i = 0; i < Points; i++)
+            for (int i = 0; i < points; i++)
             {
                 Vector3 before = FromBody(lastBody[i]), at = now[i];
                 int n = Physics.OverlapCapsuleNonAlloc(before, at, radius, Overlaps, mask, QueryTriggerInteraction.Collide);
@@ -476,12 +511,13 @@ namespace SulfurVR.Hands
                 }
                 Unit u = hm.owner;
                 float health = u != null ? u.GetCurrentHealth() : 0f;
+                bool corpse = u != null && u.UnitState != UnitState.Alive;
                 hitUnit(mc, hm, data, point);
                 if (u != null) unitsHit.Add(u);
                 LastAttackRef(mc) = Time.time; // the game's cooldown runs from the hit, as for its overlap hit
-                unitHits++;
+                if (!corpse) unitHits++;
                 swingHits++;
-                string after = u == null ? "?" : u.UnitState == UnitState.Alive ? u.GetCurrentHealth().ToString("0", CultureInfo.InvariantCulture) : "dead";
+                string after = u == null ? "?" : corpse ? "a body" : u.UnitState == UnitState.Alive ? u.GetCurrentHealth().ToString("0", CultureInfo.InvariantCulture) : "dead";
                 swingLog.Add($"hit {(u != null ? u.name : hm.name)} {data.shapeId.part} {Vector3.Distance(point, now[0]):0.00} m up the blade, health {health:0} -> {after}");
                 return;
             }
@@ -572,6 +608,9 @@ namespace SulfurVR.Hands
             return $"{enemy.name} 1 m ahead of the head, {ai}, health {enemy.GetCurrentHealth():0}";
         }
 
+        private static float AwayFrom(Npc e, Vector3 spot) =>
+            e == null ? float.MaxValue : Vector3.ProjectOnPlane(e.transform.position - spot, Vector3.up).magnitude;
+
         private static string Placed() =>
             placed == null ? "" : $"; placed enemy {placed.name} {(placed.UnitState == UnitState.Alive ? $"health {placed.GetCurrentHealth():0}" : "dead")}";
 
@@ -593,7 +632,7 @@ namespace SulfurVR.Hands
 
         // "melee test <hand m/s> <swings>" (blade drawn first: "vrpress melee <s>"; an enemy in the level: "bench melee"):
         // the nearest living enemy is stood 1 m ahead of the head, its AI paused where the game allows it, and the fake
-        // weapon hand swings the blade across it, side to side, the blade's outer third through its middle. Each swing
+        // weapon hand swings the blade across it, side to side, the blade's line through its middle. Each swing
         // starts still, from one side (the swing before ends), then goes across at that speed. Logs "[melee] test N"
         // lines; a hit is "[melee] swing K: ... hit <enemy> ...".
         private IEnumerator Test(float handSpeed, int count)
@@ -647,22 +686,47 @@ namespace SulfurVR.Hands
             enemy.transform.rotation = Quaternion.LookRotation(-(yaw * Vector3.forward), Vector3.up);
             HandRig.FakeHands = true;
             for (int f = 0; f < 4; f++) yield return null;
+            // The game's agent may take an enemy just spawned back to where it was: put there again until it stays.
+            float away = AwayFrom(enemy, spot);
+            for (int again = 0; again < 10 && enemy != null && away > 0.5f; again++)
+            {
+                try { enemy.AiAgent?.TeleportTo(spot); } catch (Exception) { }
+                try { enemy.TeleportTo(spot); } catch (Exception) { }
+                for (int f = 0; f < 10; f++) yield return null;
+                away = AwayFrom(enemy, spot);
+            }
+            if (away > 0.5f)
+            {
+                Plugin.Log.LogInfo($"[melee] test {n} result: not run, {(enemy != null ? $"{enemy.name} stays {away:0.0} m away from its place in front of the player" : "the enemy is gone")}.");
+                HandRig.FakeHands = handsWere;
+                testing = false;
+                yield break;
+            }
 
-            // The blade's outer third through the enemy's middle: the hand moved up or down and in or out to put it there.
+            // The blade through the enemy's middle: the hand moved up or down and in or out, as far as an arm goes, to put
+            // there the farthest point of the line it can (0.7 of it at most), else the one that passes the nearest (a long
+            // line leans over the enemy: its far part cannot be brought down to it).
             Vector3 aim = Vector3.zero;
+            float part = 0f, miss = float.MaxValue;
             if (blade != null && enemy.hitmeshCollider != null)
             {
                 Line(now);
-                Vector3 third = Vector3.Lerp(now[0], now[Points - 1], 0.7f);
-                Vector3 d = Quaternion.Inverse(yaw) * (enemy.hitmeshCollider.bounds.center - third);
-                aim = new Vector3(0f, Mathf.Clamp(d.y, -1f, 1f), Mathf.Clamp(d.z, -0.6f, 0.6f));
+                for (int i = 35; i >= 0 && miss > 0.01f; i--)
+                {
+                    Vector3 d = Quaternion.Inverse(yaw) * (enemy.hitmeshCollider.bounds.center - Vector3.Lerp(now[0], now[points - 1], i * 0.02f));
+                    var move = new Vector3(0f, Mathf.Clamp(d.y, -1f, 1f), Mathf.Clamp(d.z, -0.6f, 0.6f));
+                    float off = new Vector2(d.y - move.y, d.z - move.z).magnitude; // sideways, the swing goes across
+                    if (off < miss) { miss = off; part = i * 0.02f; aim = move; }
+                }
             }
             Plugin.Log.LogInfo($"[melee] test {n}: {enemy.name} {Vector3.Distance(head, enemy.hitmeshCollider.bounds.center) * 100f:0} cm from the head, " +
                                $"health {enemy.GetCurrentHealth():0}; {count} swing(s) of the hand at {handSpeed:0.0} m/s (a swing starts at {startSpeed:0.0} m/s at the tip); " +
-                               $"the hand moved {aim.y * 100f:0} cm up, {aim.z * 100f:0} cm ahead.");
+                               $"the hand moved {aim.y * 100f:0} cm up, {aim.z * 100f:0} cm ahead, to put the point at {part * 100f:0} % of the line " +
+                               $"on the enemy's middle{(miss < float.MaxValue ? $" ({miss * 100f:0} cm off)" : " (not measured)")}.");
             const float Half = 0.4f;
+            float centre = VRConfig.LeftHanded ? 0.2f : -0.2f; // the fake hand is that far to its side
             // The hand slowly to the first swing's start, with no swing counted on the way; the counts start after.
-            yield return MoveHand(moveWas + aim + new Vector3(-0.2f + Half, 0f, 0f), 0.6f);
+            yield return MoveHand(moveWas + aim + new Vector3(centre + Half, 0f, 0f), 0.6f);
             float health0 = enemy.GetCurrentHealth();
             int swings0 = swings, hits0 = unitHits, strikes0 = strikesSent, held0 = heldBack, blocked0 = blocked;
             for (int k = 0; k < count; k++)
@@ -671,7 +735,7 @@ namespace SulfurVR.Hands
                 float waited = 0f;
                 while ((!HandRig.BladeOut || blade == null) && waited < 2f) { waited += Time.unscaledDeltaTime; yield return null; }
                 float side = k % 2 == 0 ? 1f : -1f;
-                Vector3 from = moveWas + aim + new Vector3(-0.2f + side * Half, 0f, 0f), to = from - new Vector3(side * 2f * Half, 0f, 0f);
+                Vector3 from = moveWas + aim + new Vector3(centre + side * Half, 0f, 0f), to = from - new Vector3(side * 2f * Half, 0f, 0f);
                 HandRig.FakeWeaponMove = from;
                 for (float t = 0f; t < 0.35f; t += Time.unscaledDeltaTime) yield return null;
                 float dur = 2f * Half / Mathf.Max(0.1f, handSpeed);

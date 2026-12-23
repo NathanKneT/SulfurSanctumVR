@@ -16,7 +16,8 @@ namespace SulfurVR.UI
     // The HUD on the body ("Health and ammo: on the wrist and gun"), second layout (2 December, after a headset test:
     // "the weapon squares on the wrist can't be read, and the rosary already shows the weapons we pick"):
     // - the bracer's plate is the quick status, three lines read at a glance: the game's own health bar on top, wide;
-    //   the amulet's charge under it; the coins at the bottom (they pop when some come in);
+    //   the amulet's charge under it; the coins at the bottom (they pop when some come in). While an effect is on the
+    //   player (fire, poison...), its picture takes the charge's line (StatusRow);
     // - the game's ammo counter of each weapon (the revolver's cylinder, a drum...) moves onto the weapon card beside the
     //   weapon hand, its reserve redrawn there at a readable size (WeaponCard);
     // - the held weapon's rank is on the rosary, over the medallion of the weapon in hand (Rosary, RankTag);
@@ -68,6 +69,8 @@ namespace SulfurVR.UI
         private Image coinIcon;
         private int coinCount = int.MinValue, shownCharge = -1, shownMax = -1;
         private float coinPop;
+        private StatusRow effects;
+        private bool effectsFailed;
         private WeaponCard card;
         private LootFeed feed;
         private RectTransform pendingFit;
@@ -90,6 +93,8 @@ namespace SulfurVR.UI
             Dev.DevCommands.Register("ammohud", Command);
             // huddepth: what hides what between the hands and the body HUD (HudDepth).
             Dev.DevCommands.Register("huddepth", HudDepth.Command);
+            // status [on [name ...] | off]: the effects on the player and what the plate shows of them (StatusRow).
+            Dev.DevCommands.Register("status", a => effects != null ? effects.Command(a) : "no plate yet (the HUD is on the floating panel or not found)");
         }
 
         private void LateUpdate()
@@ -135,6 +140,7 @@ namespace SulfurVR.UI
             float alpha = hud.canvasGroup != null ? hud.canvasGroup.alpha : 1f;
             if (WristGear.PlateGroup != null) WristGear.PlateGroup.alpha = alpha;
             UpdateCharge();
+            UpdateEffects();
             UpdateCoins();
             RectTransform lines = hud.pickupNotificationRoot;
             feed.Tick(lines != null && lines.parent == feed.Root ? lines : null, alpha, LootHidden(alpha));
@@ -255,6 +261,7 @@ namespace SulfurVR.UI
             // about 1 degree capitals at forearm reach.
             healthSlot = Slot(plate, "Health", new Vector2(0f, 118f), new Vector2(570f, 110f));
             charge = Label(plate, "Charge", new Vector2(0f, 8f), new Vector2(570f, 100f), font, 68f, TextAlignmentOptions.Center);
+            effects = new StatusRow(Slot(plate, "Effects", new Vector2(0f, 8f), new Vector2(570f, 100f)), font);
             coinRow = Slot(plate, "Coins", new Vector2(0f, -118f), new Vector2(570f, 100f));
             coinIcon = Slot(coinRow, "Coin", Vector2.zero, new Vector2(86f, 86f)).gameObject.AddComponent<Image>();
             coinIcon.preserveAspect = true;
@@ -283,7 +290,7 @@ namespace SulfurVR.UI
             plate.gameObject.SetActive(on);
         }
 
-        private static RectTransform Slot(RectTransform parent, string name, Vector2 pos, Vector2 size)
+        internal static RectTransform Slot(RectTransform parent, string name, Vector2 pos, Vector2 size)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
             var rt = (RectTransform)go.transform;
@@ -293,7 +300,7 @@ namespace SulfurVR.UI
             return rt;
         }
 
-        private static TMP_Text Label(RectTransform parent, string name, Vector2 pos, Vector2 size, TMP_FontAsset font, float fontSize, TextAlignmentOptions align)
+        internal static TMP_Text Label(RectTransform parent, string name, Vector2 pos, Vector2 size, TMP_FontAsset font, float fontSize, TextAlignmentOptions align)
         {
             var rt = Slot(parent, name, pos, size);
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
@@ -318,6 +325,23 @@ namespace SulfurVR.UI
             shownCharge = c; shownMax = max;
             charge.text = c >= max ? "Return ready" : $"Amulet {c}/{max}";
             charge.color = c >= max ? new Color(1f, 0.85f, 0.45f, 1f) : new Color(0.73f, 0.69f, 0.64f, 1f);
+        }
+
+        // The effects on the player, in the place of the charge while one is on. A game update that renames what they are
+        // read from only loses them: the charge stays.
+        private void UpdateEffects()
+        {
+            if (effects == null || charge == null) return;
+            bool on = false;
+            if (!effectsFailed)
+                try { on = effects.Tick(StaticInstance<GameManager>.Instance?.PlayerUnit); }
+                catch (System.Exception e)
+                {
+                    effectsFailed = true;
+                    effects.Hide();
+                    Plugin.Log.LogWarning($"[status] the player's effects can't be read, none on the plate ({e.GetType().Name}: {e.Message}).");
+                }
+            if (charge.enabled == on) charge.enabled = !on;
         }
 
         // The coins in the backpack (live, as the game counts them), with the game's coin; a gain pops the line.
@@ -385,7 +409,7 @@ namespace SulfurVR.UI
                 sb.Append($"health {fill:0.00} full, bar {Vector3.Distance(c[0], c[3]) * 100f:0.0} x {Vector3.Distance(c[0], c[1]) * 100f:0.0} cm ({Vector3.Angle(c[0] - eye, c[3] - eye):0.0} deg wide from the eye, {Vector3.Distance(eye, mid):0.00} m)");
             }
             else sb.Append("health bar not moved yet");
-            sb.Append($"; charge \"{(charge != null ? charge.text : "")}\" capitals {WeaponCard.DigitDegrees(charge, eye):0.00} deg");
+            sb.Append($"; charge \"{(charge != null ? charge.text : "")}\" capitals {WeaponCard.DigitDegrees(charge, eye):0.00} deg{(effects != null && effects.Shown ? " (an effect on the player in its place)" : "")}");
             sb.Append($"; coins \"{(coins != null ? coins.text : "")}\" {(coinIcon != null && coinIcon.enabled ? "with the game's coin" : "no coin picture found")}, digits {WeaponCard.DigitDegrees(coins, eye):0.00} deg");
             int away = putAway != null ? putAway.childCount : 0;
             float facing = Vector3.Angle(eye - plate.position, -plate.forward);

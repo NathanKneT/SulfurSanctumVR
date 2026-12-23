@@ -325,7 +325,7 @@ namespace SulfurVR.Hands
             string kind = amuletItem ? "amulet" : blade != null ? "melee" : cached is ThrowableWeapon ? "throwable" : dualPistols ? "dual pistols" : gun ? "gun" : "item";
             var sb = new StringBuilder($"[hold] {cached.name} ({kind}, {(lh ? "left" : "right")}-handed, hand size {TargetLength * 100f:0.0} cm): ");
             sb.Append(dualPistols ? "held by both gloves (left pistol in left hand, right pistol in right hand)"
-                : freeHandItem ? "held by the free hand" : gripLeft ? "held by the game's left glove (mirrored into the weapon hand)" : "held by the game's right glove");
+                : boneBlade != null ? $"its {boneBlade.Bone} in the own weapon hand" : freeHandItem ? "held by the free hand" : gripLeft ? "held by the game's left glove (mirrored into the weapon hand)" : "held by the game's right glove");
             if (dualPistols && (itemLeft?.Renderer == null || itemRight?.Renderer == null)) sb.Append(" (missing glove mesh)");
             else if (!dualPistols && grip?.Renderer == null) sb.Append(" (no mesh for it: no glove drawn)");
             sb.Append($"; meshes on the wrists: left {onL} ({WristMeshes(cached, itemLeft)}), right {onR} ({WristMeshes(cached, itemRight)})");

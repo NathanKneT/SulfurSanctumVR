@@ -125,7 +125,7 @@ namespace SulfurVR.VR
 
         // Hit and low health, in place of the game's flat full-screen effects (ScreenEffects): the edges of the view
         // flash red on a hit (with a buzz in both hands) and pulse red at low health. Setting "Screen effects": Full,
-        // Reduced (the low-health pulse only, dimmer) or Off.
+        // Reduced (the low-health pulse only, dimmer) or Off. The buzz stays: "Vibration" is its setting.
         private void UpdateHurt()
         {
             var unit = StaticInstance<GameManager>.Instance?.PlayerUnit;
@@ -135,9 +135,9 @@ namespace SulfurVR.VR
             if (unit != null && XRBoot.Active)
             {
                 float h = unit.normalizedHealth;
-                if (lastHealth >= 0f && h < lastHealth - 0.004f && level == EffectsLevel.Full)
+                if (lastHealth >= 0f && h < lastHealth - 0.004f)
                 {
-                    hitFlash = Mathf.Min(1f, hitFlash + 0.45f + (lastHealth - h) * 4f);
+                    if (level == EffectsLevel.Full) hitFlash = Mathf.Min(1f, hitFlash + 0.45f + (lastHealth - h) * 4f);
                     Input.SteamVRInput.Haptic(true, 0.08f, 0.6f, 70f);
                     Input.SteamVRInput.Haptic(false, 0.08f, 0.6f, 70f);
                 }

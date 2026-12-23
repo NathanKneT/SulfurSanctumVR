@@ -641,7 +641,8 @@ namespace SulfurVR.UI
                 bool dup = false;
                 foreach (var q in parts) if (q.R == r) { dup = true; break; }
                 if (dup) continue;
-                var p = new Part { R = r, Name = name, Blade = blade };
+                // A blade that is a bone of the item (HandRig.Blade): the meshes that follow it are not under it.
+                var p = new Part { R = r, Name = name, Blade = blade || (partsBlade != null && Hands.BoneBlade.Moves(partsBlade, r)) };
                 if (r is SkinnedMeshRenderer s)
                 {
                     p.S = s;

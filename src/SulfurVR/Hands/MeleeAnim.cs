@@ -29,7 +29,8 @@ namespace SulfurVR.Hands
     //   weapon used with the trigger (Shoot) plays its attack the same way.
     // The attack is playing from the strike (or the weapon's Shoot, or its damage window opening) until its animator
     // has no transition and no one-shot state left to play (at least MinPlay, at most MaxPlay; a window already open when the blade comes starts nothing).
-    // Switching the setting live is safe: a blade in the own hand goes back on its glove (HandRig), a free swing in
+    // Switching the setting live is safe: a blade in the own hand goes back on its glove, the others (BoneBlade) are
+    // held by the item's glove again (HandRig), a free swing in
     // progress is closed (BladeHits), an attack in progress ends when its item goes.
     internal static class MeleeAnim
     {

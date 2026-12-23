@@ -99,14 +99,34 @@ namespace SulfurVR.VR
             }
         }
 
-        /// <summary>Render quality: the eye textures' size, times SteamVR's. Fourth headset test: in the menu the GPU took
+        /// <summary>Render quality: the eye textures' size, times SteamVR's and the game's own render scale. Fourth headset test: in the menu the GPU took
         /// 7 to 8.7 ms a frame, at the limit of the PS VR2's 8.3 ms at 120 Hz, and SteamVR dropped to 60 Hz with
         /// reprojection, so the hands (and anything moving) stuttered.</summary>
         public static void ApplyRenderScale()
         {
-            float s = Mathf.Clamp(VRConfig.RenderScale.Value, 0.5f, 1.2f);
-            XRSettings.eyeTextureResolutionScale = s;
-            Plugin.Log.LogInfo($"Render scale {s:0.00}: eye textures {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}.");
+            renderScale = Mathf.Clamp(VRConfig.RenderScale.Value, VRConfig.RenderScaleMin, VRConfig.RenderScaleMax);
+            sizeFrame = Time.frameCount + 60; // the textures are made again a frame or more later
+        }
+
+        private static float renderScale = 1f;
+        private static int sizeFrame;
+
+        // URP writes the display's scale itself, for each camera, from its own render scale (the game's option):
+        // XRSettings.eyeTextureResolutionScale, used until 0.6.1, was overwritten each frame and did nothing.
+        public static void Patch(HarmonyLib.Harmony h)
+        {
+            var m = HarmonyLib.AccessTools.Method(typeof(UnityEngine.Experimental.Rendering.XRSystem), "SetRenderScale");
+            if (m != null) h.Patch(m, prefix: new HarmonyLib.HarmonyMethod(typeof(XRBoot), nameof(ScaleEyes)));
+            else Plugin.Log.LogWarning("XRSystem.SetRenderScale not found: Render quality has no effect.");
+        }
+
+        private static void ScaleEyes(ref float __0)
+        {
+            if (!Active) return;
+            __0 *= renderScale;
+            if (sizeFrame == 0 || Time.frameCount < sizeFrame) return;
+            sizeFrame = 0;
+            Plugin.Log.LogInfo($"Render scale {renderScale:0.00}: eye textures {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}.");
         }
     }
 }
