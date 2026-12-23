@@ -36,7 +36,7 @@ If SteamVR isn't running, the game starts flat as usual. `UNINSTALL.bat` removes
 
 No installer wanted? Copy everything from the zip into your SULFUR folder (Steam > SULFUR > Manage > Browse local files).
 
-If you have fun with it, a star helps other people find it.
+If you have fun with it, a star helps other people find it. My other VR mods are on [my GitHub profile](https://github.com/NathanKneT).
 
 ## Controls in short
 
