@@ -14,7 +14,8 @@ param(
     [string]$OutDir,
     [switch]$NoBuild,
     [switch]$NoBepInEx,
-    [switch]$AllowDev
+    [switch]$AllowDev,
+    [switch]$Manual   # no .bat/.ps1 installer: copy into the game folder by hand (Nexus main file)
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -46,7 +47,8 @@ $dll = Join-Path $repo 'src\SulfurVR\bin\Release\SulfurVR.dll'
 if (-not (Test-Path $dll)) { throw "Built plugin not found at $dll" }
 
 # 4. Stage clean release tree.
-$stage = Join-Path $OutDir "SulfurVR-v$Version"
+$flavor = if ($Manual) { "-manual" } else { "" }
+$stage = Join-Path $OutDir "SulfurVR-v$Version$flavor"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 $pluginDst = Join-Path $stage 'BepInEx\plugins\SulfurVR'
 $modelsDst = Join-Path $pluginDst 'models'
@@ -56,8 +58,21 @@ $steamvrDst = Join-Path $stage 'Sulfur_Data\StreamingAssets\SteamVR'
 New-Item -ItemType Directory -Force -Path $pluginDst, $modelsDst, $nativeDst, $subDst, $steamvrDst | Out-Null
 
 # Installer & docs
-foreach ($f in 'INSTALL.bat', 'install.ps1', 'UNINSTALL.bat', 'uninstall.ps1') {
-    Copy-Item (Join-Path $PSScriptRoot $f) $stage -Force
+if ($Manual) {
+    @(
+        'SULFUR: Sanctum VR, manual install',
+        '',
+        '1. Open your SULFUR folder (Steam > SULFUR > Manage > Browse local files).',
+        '2. Copy everything from this zip into it (BepInEx, Sulfur_Data, winhttp.dll, doorstop_config.ini, .doorstop_version). Say yes if Windows asks to merge folders.',
+        '3. Start SteamVR, then SULFUR.',
+        '',
+        'To remove it: delete winhttp.dll (or the whole BepInEx folder). Your saves are never touched.',
+        'Prefer a one-click installer? It''s on the GitHub page: github.com/NathanKneT/SulfurSanctumVR'
+    ) | Set-Content (Join-Path $stage 'HOW TO INSTALL.txt') -Encoding utf8
+} else {
+    foreach ($f in 'INSTALL.bat', 'install.ps1', 'UNINSTALL.bat', 'uninstall.ps1') {
+        Copy-Item (Join-Path $PSScriptRoot $f) $stage -Force
+    }
 }
 foreach ($f in 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.txt') {
     $src = Join-Path $repo $f
@@ -92,7 +107,7 @@ if (Get-ChildItem $stage -Recurse -Filter '*DevSafety*') {
 }
 
 # 5. Zip it.
-$zipPath = Join-Path $OutDir "SulfurVR-v$Version.zip"
+$zipPath = Join-Path $OutDir "SulfurVR-v$Version$flavor.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
 $hash = (Get-FileHash $zipPath -Algorithm SHA256).Hash

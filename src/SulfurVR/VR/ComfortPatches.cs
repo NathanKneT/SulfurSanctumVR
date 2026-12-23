@@ -30,10 +30,19 @@ namespace SulfurVR.VR
             if (onBegin != null) h.Patch(onBegin, postfix: new HarmonyMethod(typeof(ComfortPatches), nameof(ShowHeldWeapon)));
             else Plugin.Log.LogWarning("Player.OnBeginCameraRendering not found: held weapons may be invisible.");
 
+            // The game draws only the rooms seen through doorways from the camera (DistanceLODManager, LateUpdate). At that
+            // point the camera is still on the body (level, body yaw): the head goes on it later (HeadRig, order 10000), so
+            // rooms the player looks at popped in late (issue #3). The head is placed first.
+            MethodInfo rooms = AccessTools.Method("PerfectRandom.Sulfur.Core.DistanceLODManager:UpdateWindowVisibility");
+            if (rooms != null) h.Patch(rooms, prefix: new HarmonyMethod(typeof(ComfortPatches), nameof(RoomsFromHead)));
+            else Plugin.Log.LogWarning("DistanceLODManager.UpdateWindowVisibility not found: rooms are culled from the body's direction.");
+
             MethodInfo setter = AccessTools.PropertySetter(typeof(EquipmentManager), nameof(EquipmentManager.weaponRenderingDisabled));
             if (setter != null) h.Patch(setter, prefix: new HarmonyMethod(typeof(ComfortPatches), nameof(WeaponRenderingSet)));
             else Plugin.Log.LogWarning("EquipmentManager.weaponRenderingDisabled setter not found: the held item stays in view in flashbacks and the straitjacket.");
         }
+
+        private static void RoomsFromHead() => HeadRig.Instance?.RefreshPlayerPose();
 
         private static void Skip(Harmony h, string type, string method)
         {

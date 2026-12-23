@@ -38,7 +38,7 @@ namespace SulfurVR
         public static ConfigEntry<float> GripPitch, HandSize, GripForward, GripUp, GripRight, RenderScale;
         public static ConfigEntry<int> ConfigVersion;
         public static ConfigEntry<HudMode> Hud;
-        public static ConfigEntry<bool> RecordSessions, PhysicalCrouch, ResetHandStrays;
+        public static ConfigEntry<bool> RecordSessions, PhysicalCrouch, ResetHandStrays, KeepGameFrameCap;
         public static ConfigEntry<AimHelper> AimHelp;
         public static ConfigEntry<float> ThrowFullSpeed, ThrowAimAssist;
         public static ConfigEntry<bool> HandPush, TwoHandedHold, MowlockRipCord, Scopes;
@@ -60,7 +60,8 @@ namespace SulfurVR
         public static void Bind(ConfigFile cfg)
         {
             StartInVR = cfg.Bind("General", "StartInVR", StartMode.Auto,
-                "Auto: VR when SteamVR is already running, flat otherwise. Always: always VR (starts SteamVR). Never: flat. " +
+                "Auto: VR when SteamVR is already running, flat otherwise (under Proton on Linux: VR when SteamVR reports a connected headset). " +
+                "Always: always VR (starts SteamVR). Never: flat. " +
                 "--vr / --novr in Steam's launch options override this.");
             WorldScale = cfg.Bind("General", "WorldScale", 1f,
                 "How big the world feels (1 = the game's own scale, below 1 = the world looks bigger).");
@@ -163,6 +164,10 @@ namespace SulfurVR
             RenderScale = cfg.Bind("General", "RenderScale", 0.8f,
                 "Rendering resolution, times SteamVR's own (0.5 to 1.2). Lower it if the hands or moving things stutter: the " +
                 "headset then had to drop to half its refresh rate (PS VR2 at 120 Hz leaves 8.3 ms a frame).");
+            KeepGameFrameCap = cfg.Bind("General", "KeepGameFrameCap", false,
+                "Off (default): the headset paces the frames, the game's vsync and frame cap are turned off. On: the game's own "+
+                "vsync and frame cap settings apply in VR too. Try it if the game stutters on a standalone or streamed headset; "+
+                "on a PC with a monitor, vsync can halve the frame rate.");
             ConfigVersion = cfg.Bind("General", "ConfigVersion", 1, "Internal: lets new versions update old defaults. Do not change.");
             if (ConfigVersion.Value < 2)
             {

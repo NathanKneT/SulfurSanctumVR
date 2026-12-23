@@ -424,7 +424,8 @@ namespace SulfurVR.Hands
             var noTrigger = new List<string>();
             foreach (var d in defs)
             {
-                var h = d.prefab != null ? d.prefab.GetComponentInChildren<Holdable>(true) : null;
+                var prefab = WeaponPrefab.Load(d);
+                var h = prefab != null ? prefab.GetComponentInChildren<Holdable>(true) : null;
                 string id = Dev.WeaponGallery.IdName(d);
                 if (h == null) { Plugin.Log.LogInfo($"[holdcheck] {id}: no holdable in its prefab"); continue; }
                 n++;

@@ -121,6 +121,7 @@ namespace SulfurVR.UI
             gameObject.AddComponent<InventoryFeedback>();
             Dev.DevCommands.Register("inv", a => State());
             Dev.DevCommands.Register("invslot", a => QuickSlotCommand());
+            Dev.DevCommands.Register("invlocks", a => Locks());
             RegisterHandCommands();
         }
 
@@ -620,7 +621,9 @@ namespace SulfurVR.UI
         // The game's rules for a paperdoll slot (InventoryItem.HandleDropOnPaperdollSlot), for the ring's colour.
         private static bool Fits(InventoryItem item, PaperdollSlot slot)
         {
-            if (item == null || slot == null || slot.lockedSlot) return false;
+            // A locked slot (the melee blade's, the amulet's) only keeps its item from being taken out: the game never looks
+            // at the lock on a drop, a blade dropped there trades places with the one in it.
+            if (item == null || slot == null) return false;
             var def = item.itemDefinition;
             if (slot.slotType == def.slotType || (slot.slotType == SlotType.Gadget && def.useType == UseType.Consumable)) return true;
             if (!item.OwnedByPlayer) return false;
@@ -1110,6 +1113,22 @@ namespace SulfurVR.UI
             if (item == null) return "nothing pointed at or held";
             QuickSlot(item, heldLeft);
             return "quick slot asked for " + Name(item) + ": " + Where(item);
+        }
+
+        // Issue #4 (a blade cannot replace the wakizashi): which paperdoll slots the game marks locked. The game
+        // only refuses taking an item out of one, a drop on it is allowed (HandleDropOnPaperdollSlot, and Fits here).
+        private string Locks()
+        {
+            if (!Open(out var ui) || ui.paperdoll == null) return "inventory closed";
+            var sb = new StringBuilder("paperdoll slots:");
+            foreach (InventorySlot k in System.Enum.GetValues(typeof(InventorySlot)))
+            {
+                PaperdollSlot s = null;
+                try { s = ui.paperdoll.GetSlot(k); } catch { }
+                if (s != null) sb.Append($" {k}={(s.lockedSlot ? "LOCKED" : "open")}/{s.slotType}/{Name(s.itemInSlot)}");
+            }
+            Log(sb.ToString());
+            return sb.ToString();
         }
 
         private string State()

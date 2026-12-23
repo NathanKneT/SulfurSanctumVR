@@ -108,6 +108,7 @@ namespace SulfurVR.Hands
         private readonly List<Renderer> reticleHidden = new List<Renderer>();
         private readonly List<WeaponAttachmentVisual> scan = new List<WeaponAttachmentVisual>();
         private float nextScan;
+        private bool scanFailed;
         private string sightName = "", lastRelease = "none yet";
 
         // The magnified view
@@ -218,7 +219,17 @@ namespace SulfurVR.Hands
             }
             if (pendingSight != null) TryPendingAttach();
             if (Bound && (!sight || !sight.gameObject.activeInHierarchy)) { Release("the sight came off the gun"); nextScan = 0f; }
-            if (!Bound && Time.unscaledTime >= nextScan) Scan();
+            if (!Bound && Time.unscaledTime >= nextScan)
+            {
+                // Scan reads the game's sight parts: a game update that renames one (1.1 did) makes it fail to load before
+                // it sets nextScan. Caught here, logged once, and retried slowly instead of every frame.
+                try { Scan(); }
+                catch (Exception e)
+                {
+                    nextScan = Time.unscaledTime + 5f;
+                    if (!scanFailed) { scanFailed = true; Plugin.Log.LogError("[scope] cannot read the gun's sights: " + e); }
+                }
+            }
             if (eyeTest > 0f && Bound && sight) EyeTest();
         }
 
@@ -240,7 +251,7 @@ namespace SulfurVR.Hands
             WeaponAttachmentVisual best = null;
             foreach (var v in scan)
             {
-                if (v == null || v.AttachmentSlot != WeaponAttachmentSlot.Sight || !v.gameObject.activeInHierarchy) continue;
+                if (v == null || v.attachmentSlot != WeaponAttachmentSlot.Sight || !v.gameObject.activeInHierarchy) continue;
                 if (skippedSights.Contains(v.GetInstanceID())) continue;
                 if (v.scopeCap == null && v.scopeReticle == null && FindGlass(v, null, null) == null)
                 {
@@ -1155,7 +1166,7 @@ namespace SulfurVR.Hands
             if (!visuals.Any(v => v.attachmentDefinition != null && SameItem(v.attachmentDefinition, def)))
                 return $"the {w.name} has no {def.displayName}: compatible sights: {SightList(visuals)}";
             foreach (var old in (item.attachments ?? new List<ItemDefinition>()).ToList())
-                if (visuals.Any(v => v.AttachmentSlot == WeaponAttachmentSlot.Sight && v.attachmentDefinition != null && SameItem(v.attachmentDefinition, old)))
+                if (visuals.Any(v => v.attachmentSlot == WeaponAttachmentSlot.Sight && v.attachmentDefinition != null && SameItem(v.attachmentDefinition, old)))
                     item.RemoveAttachment(old);
             item.AddAttachment(def, false);
             w.SyncAttachments();
@@ -1166,7 +1177,7 @@ namespace SulfurVR.Hands
 
         private static string SightList(IEnumerable<WeaponAttachmentVisual> visuals)
         {
-            var s = visuals.Where(v => v.AttachmentSlot == WeaponAttachmentSlot.Sight && v.attachmentDefinition != null)
+            var s = visuals.Where(v => v.attachmentSlot == WeaponAttachmentSlot.Sight && v.attachmentDefinition != null)
                            .Select(v => $"{IdName(v.attachmentDefinition.id)} ({Classify(v, out float m)} {m:0.0}x)").ToList();
             return s.Count == 0 ? "none" : string.Join(", ", s);
         }
@@ -1184,13 +1195,15 @@ namespace SulfurVR.Hands
                 if (v != null) return "the gun in hand: " + Attach(w, v.attachmentDefinition);
             }
             var guns = Resources.FindObjectsOfTypeAll<WeaponSO>()
-                .Where(d => d != null && d.usableByPlayer && d.prefab != null)
+                .Where(d => d != null && d.usableByPlayer && d.hasPrefab)
                 .GroupBy(d => d.id).Select(g => g.First())
                 .OrderBy(d => d.weaponType).ThenBy(d => d.displayName, StringComparer.Ordinal);
             foreach (var d in guns)
             {
                 if (gunId != null && IdName(d.id) != gunId && d.name != gunId) continue;
-                foreach (var v in d.prefab.GetComponentsInChildren<WeaponAttachmentVisual>(true))
+                var prefab = WeaponPrefab.Load(d);
+                if (prefab == null) continue;
+                foreach (var v in prefab.GetComponentsInChildren<WeaponAttachmentVisual>(true))
                 {
                     if (!SightMatches(v, want, what)) continue;
                     string given = TwoHand.GiveGun(d);
@@ -1203,7 +1216,7 @@ namespace SulfurVR.Hands
         }
 
         private static bool SightMatches(WeaponAttachmentVisual v, Kind want, string what) =>
-            v != null && v.AttachmentSlot == WeaponAttachmentSlot.Sight && v.attachmentDefinition != null &&
+            v != null && v.attachmentSlot == WeaponAttachmentSlot.Sight && v.attachmentDefinition != null &&
             (want != Kind.None ? Classify(v, out _) == want : IdName(v.attachmentDefinition.id) == what || v.attachmentDefinition.name == what);
 
         // ---- Dev commands
@@ -1224,7 +1237,7 @@ namespace SulfurVR.Hands
                     var visuals = w.GetComponentsInChildren<WeaponAttachmentVisual>(true);
                     string what = a.Length > 1 ? a[1] : "scope";
                     Kind k = what == "holo" ? Kind.Holo : what == "scope" ? Kind.Magnified : Kind.None;
-                    var v = visuals.FirstOrDefault(x => x.AttachmentSlot == WeaponAttachmentSlot.Sight && x.attachmentDefinition != null &&
+                    var v = visuals.FirstOrDefault(x => x.attachmentSlot == WeaponAttachmentSlot.Sight && x.attachmentDefinition != null &&
                                                         (k != Kind.None ? Classify(x, out _) == k : IdName(x.attachmentDefinition.id) == what || x.attachmentDefinition.name == what));
                     return v == null ? $"the {w.name} takes no {what} sight: {SightList(visuals)}" : Attach(w, v.attachmentDefinition);
                 }
@@ -1342,18 +1355,18 @@ namespace SulfurVR.Hands
         {
             if (!(HandRig.Held is Weapon w)) return "no gun held";
             var sb = new StringBuilder($"[scope] dump of {w.name} ({(w.weaponDefinition != null ? IdName(w.weaponDefinition.id) : "?")}):");
-            var compat = w.weaponDefinition?.compatibleAttachments;
+            var compat = w.inventoryItem?.compatibleAttachments;  // game 1.1: on the inventory item, gone from WeaponSO
             sb.Append($"\n  compatible: {(compat == null || compat.Count == 0 ? "none" : string.Join(", ", compat.Where(c => c != null).Select(c => IdName(c.id))))}");
             sb.Append($"\n  attached: {(w.inventoryItem?.attachments == null ? "?" : string.Join(", ", w.inventoryItem.attachments.Select(c => IdName(c.id))))}");
             Transform g = w.transform;
             foreach (var v in w.GetComponentsInChildren<WeaponAttachmentVisual>(true))
             {
                 Kind k = Classify(v, out float m);
-                sb.Append($"\n  {Dev.DevCommands.PathOf(v.transform)} [{v.AttachmentSlot}, {(v.gameObject.activeInHierarchy ? "shown" : "hidden")}] " +
+                sb.Append($"\n  {Dev.DevCommands.PathOf(v.transform)} [{v.attachmentSlot}, {(v.gameObject.activeInHierarchy ? "shown" : "hidden")}] " +
                           $"{(v.attachmentDefinition != null ? IdName(v.attachmentDefinition.id) : "-")} \"{v.attachmentDefinition?.displayName}\": {k} {m:0.00}x, worldADSFOV {v.worldADSFOV:0.##}, weaponADSFOV {v.weaponADSFOV:0.##}, " +
                           $"primary {v.primaryScope}, scopeRadius {v.scopeRadius:0.###}, reticleScale {v.reticleScale:0.##}, scopeState {v.scopeState:0.##}, " +
                           $"fog x{v.fogExtensionMultiply:0.##} +{v.fogExtensionAdd:0.#}; start {Local(g, v.scopeStart)}, end {Local(g, v.scopeEnd)}, root {Local(g, v.scopeRoot)}");
-                if (v.AttachmentSlot != WeaponAttachmentSlot.Sight && v.scopeCap == null) continue;
+                if (v.attachmentSlot != WeaponAttachmentSlot.Sight && v.scopeCap == null) continue;
                 if (v.scopeCap != null) DumpRenderer(sb, "cap", v.scopeCap, g);
                 if (v.scopeReticle != null)
                 {

@@ -679,7 +679,8 @@ namespace SulfurVR.Hands
             foreach (var d in PlayerGuns().OrderBy(d => d.weaponType).ThenByDescending(MaxKick))
             {
                 n++;
-                var h = d.prefab != null ? d.prefab.GetComponentInChildren<Holdable>(true) : null;
+                var prefab = WeaponPrefab.Load(d);
+                var h = prefab != null ? prefab.GetComponentInChildren<Holdable>(true) : null;
                 string sight = h == null ? "no holdable" : HandRig.SightText(h);
                 string kicks = d.kickPower == null ? "-" : string.Join(" ", d.kickPower.Select(k => $"{k.Caliber}:{k.KickPower:0.##}"));
                 string vr = d.kickPower == null ? "-" : string.Join(" ", d.kickPower.Select(k => $"{k.KickPower * GunRecoil.BaseScale:0.##}"));

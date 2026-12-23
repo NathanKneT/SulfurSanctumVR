@@ -1467,13 +1467,13 @@ namespace SulfurVR.Hands
             if (dualPistols)
             {
                 ScaleRoot(root, false);
-                var prefabSw = dualSw.weaponDefinition?.prefab != null
-                    ? dualSw.weaponDefinition.prefab.GetComponentInChildren<StarAndWitness>(true) : null;
+                var prefab = WeaponPrefab.Of(dualSw.weaponDefinition);
+                var prefabSw = prefab != null ? prefab.GetComponentInChildren<StarAndWitness>(true) : null;
                 rightBarrelLocal = prefabSw != null && prefabSw.barrelRight != null ? prefabSw.barrelRight.localRotation : dualSw.barrelRight.localRotation;
                 leftBarrelLocal = prefabSw != null && prefabSw.barrelLeft != null ? prefabSw.barrelLeft.localRotation : dualSw.barrelLeft.localRotation;
                 CollectLeftBones(held, dualSw);
                 dualSw.SetBarrel(WeaponSide.Right);
-                Plugin.Log.LogInfo($"Hands on {held.name}: dual pistols (left + right gloves, scale {itemScale:0.00}), " +
+                Plugin.Log.LogInfo($"Hands on {held.name}: dual pistols (left + right gloves, scale {itemScale:0.00}, barrels at rest as in the {(prefabSw != null ? "prefab" : "gun now")}), " +
                                    $"bound {leftBones.Count} left bone(s) [{string.Join(", ", leftBones.ConvertAll(b => b != null ? b.name : "?"))}].");
                 return;
             }

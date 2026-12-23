@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Unity.XR.OpenVR;
 using UnityEngine;
 using UnityEngine.XR;
@@ -26,8 +27,34 @@ namespace SulfurVR.VR
             {
                 case StartMode.Always: return true;
                 case StartMode.Never: return false;
-                default: return Process.GetProcessesByName("vrserver").Length > 0;
+                default:
+                    if (Process.GetProcessesByName("vrserver").Length > 0) return true;
+                    // Under Proton SteamVR runs natively on Linux, outside Wine's process list (issue #2): ask OpenVR instead.
+                    if (UnderWine())
+                    {
+                        bool hmd = HmdPresent();
+                        Plugin.Log.LogInfo($"Wine/Proton: SteamVR's process is not visible from here; OpenVR reports a headset: {hmd}.");
+                        return hmd;
+                    }
+                    return false;
             }
+        }
+
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
+        [DllImport("kernel32", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+        // Wine (and Proton) export wine_get_version from their ntdll; Windows does not.
+        private static bool UnderWine()
+        {
+            try { IntPtr nt = GetModuleHandle("ntdll.dll"); return nt != IntPtr.Zero && GetProcAddress(nt, "wine_get_version") != IntPtr.Zero; }
+            catch { return false; }
+        }
+
+        // VR_IsHmdPresent: asks the runtime without starting it.
+        private static bool HmdPresent()
+        {
+            try { return Valve.VR.OpenVR.IsHmdPresent(); }
+            catch (Exception e) { Plugin.Log.LogWarning("OpenVR headset check failed: " + e.Message); return false; }
         }
 
         public static bool Start()
@@ -49,8 +76,12 @@ namespace SulfurVR.VR
                 if (Active)
                 {
                     // The headset paces the game: no monitor vsync, no frame cap.
-                    QualitySettings.vSyncCount = 0;
-                    Application.targetFrameRate = -1;
+                    if (!VRConfig.KeepGameFrameCap.Value)
+                    {
+                        QualitySettings.vSyncCount = 0;
+                        Application.targetFrameRate = -1;
+                    }
+                    else Plugin.Log.LogInfo($"KeepGameFrameCap: the game's frame cap {Application.targetFrameRate} / vsync {QualitySettings.vSyncCount} stay.");
                     // In the headset the desktop window often loses focus: keep running and keep reading input.
                     Application.runInBackground = true;
             ApplyRenderScale();

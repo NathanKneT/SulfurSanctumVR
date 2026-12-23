@@ -147,7 +147,7 @@ namespace SulfurVR.UI
                 nextScan = Time.unscaledTime + 0.5f;
                 ConvertCanvases();
                 // The headset paces the frames: the game's own settings must not cap them or wait for the monitor.
-                if (QualitySettings.vSyncCount != 0 || Application.targetFrameRate != -1)
+                if (!VRConfig.KeepGameFrameCap.Value && (QualitySettings.vSyncCount != 0 || Application.targetFrameRate != -1))
                 {
                     Plugin.Log.LogInfo($"Frame cap {Application.targetFrameRate} / vsync {QualitySettings.vSyncCount} set by the game: lifted for the headset.");
                     QualitySettings.vSyncCount = 0;

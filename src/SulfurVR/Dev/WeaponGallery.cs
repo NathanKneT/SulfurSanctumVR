@@ -135,7 +135,7 @@ namespace SulfurVR.Dev
             {
                 if (!(def is WeaponSO w)) continue;
                 string why = !w.usableByPlayer ? "not usable by the player" : w.deprecated ? "deprecated" :
-                             !w.AllowedInGame ? "not in the build" : w.prefab == null ? "no prefab" :
+                             !w.AllowedInGame ? "not in the build" : !w.hasPrefab ? "no prefab" :
                              IsUnused(w) ? "unused" : null;
                 if (why != null) { skipped?.Add($"{IdName(w)} \"{w.displayName}\" ({why})"); continue; }
                 list.Add(w);

@@ -375,7 +375,20 @@ namespace SulfurVR.Hands
 
         // ---- What a medallion holds: the item's name in the game's language, its magazine or its count.
 
+        // A game update that renames a member DescribeItem reads makes the whole method fail to load, before its own try:
+        // caught here, so the wheel still opens (game 1.1 changed instancedItems and the wheel never opened).
+        private static bool describeFailed;
         private static void Describe(EquipmentManager em, InventoryItem item, out string name, out string detail, out bool warn)
+        {
+            try { DescribeItem(em, item, out name, out detail, out warn); }
+            catch (System.Exception e)
+            {
+                if (!describeFailed) { describeFailed = true; Plugin.Log.LogError("[rosary] cannot read the slots: " + e); }
+                name = item == null ? "Empty" : item.itemDefinition != null ? item.itemDefinition.displayName : "?"; detail = null; warn = false;
+            }
+        }
+
+        private static void DescribeItem(EquipmentManager em, InventoryItem item, out string name, out string detail, out bool warn)
         {
             name = null; detail = null; warn = false;
             if (item == null) { name = GameText("ItemDescriptions/Label_EmptySlot", "Empty"); return; }
@@ -384,7 +397,7 @@ namespace SulfurVR.Hands
                 var def = item.itemDefinition;
                 name = def != null ? def.LocalizedDisplayName : item.name;
                 Weapon w = null;
-                if (em.instancedItems.TryGetValue(item, out GameObject go) && go != null) w = go.GetComponent<Weapon>();
+                if (em.instancedItems.TryGetValue(item, out var held) && held != null) w = held as Weapon;  // game 1.1: Holdable, was GameObject
                 if (item.IsBroken) { detail = GameText("ItemDescriptions/ItemDurability_Broken", "Broken"); warn = true; }
                 else if (w != null && !w.IsMelee && w.iAmmoMax > 1) { detail = $"{w.iAmmoCurrent} / {w.iAmmoMax}"; warn = w.iAmmoCurrent <= 0; }
                 else if (item.quantity > 1) detail = "x" + item.quantity;

@@ -9,7 +9,9 @@ namespace SulfurVR
     {
         public const string Guid = "NathanKneT.SulfurVR";
         public const string Name = "SULFUR: Sanctum VR";
-        public const string Version = "0.6.0";
+        public const string Version = "0.6.1";
+        // The game version this build was tested on. Game updates rename members the mod reads (1.1 broke the rosary and the scopes).
+        public const string TestedGameVersion = "1.1.2";
 
         internal static ManualLogSource Log;
         internal static GameObject Host;
@@ -19,6 +21,8 @@ namespace SulfurVR
             Log = Logger;
             Log.LogInfo($"{Name} {Version} loaded. Unity {Application.unityVersion}, game {Application.version}, " +
                         $"graphics {SystemInfo.graphicsDeviceType}, test mode {Dev.TestMode.Active}.");
+            if (Application.version != TestedGameVersion)
+                Log.LogWarning($"Game version {Application.version}: this mod was tested on SULFUR {TestedGameVersion}. If something breaks, check for a mod update.");
 
             VRConfig.Bind(Config);
 

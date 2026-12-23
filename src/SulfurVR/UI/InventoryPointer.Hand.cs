@@ -498,7 +498,6 @@ namespace SulfurVR.UI
         {
             var gun = slot != null ? slot.itemInSlot : null;
             if (item == null || gun == null) return "Nothing there";
-            if (slot.lockedSlot) return "Locked";
             if (!item.OwnedByPlayer) return "Buy it first";
             var def = item.itemDefinition;
             try

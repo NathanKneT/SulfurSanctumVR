@@ -1244,7 +1244,8 @@ namespace SulfurVR.Hands
             Transform pb = null;
             try
             {
-                var pm = m.weaponDefinition != null && m.weaponDefinition.prefab != null ? m.weaponDefinition.prefab.GetComponentInChildren<Mowlock>(true) : null;
+                var prefab = WeaponPrefab.Of(m.weaponDefinition);
+                var pm = prefab != null ? prefab.GetComponentInChildren<Mowlock>(true) : null;
                 if (pm != null) pb = pm.transform.Find(path);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[mowlock] the gun's prefab was not read: " + e.Message); }
