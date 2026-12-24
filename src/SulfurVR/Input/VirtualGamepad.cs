@@ -75,6 +75,18 @@ namespace SulfurVR.Input
             simUntil = seconds > 0f ? Time.unscaledTime + seconds : 0f;
         }
 
+        /// <summary>Test hook: the move stick held for that long, with a button or none (0 lets both go now).</summary>
+        internal static void HoldMove(Vector2 stick, string button, float seconds)
+        {
+            ResetSim();
+            simMove = seconds > 0f ? stick : Vector2.zero;
+            simButton = seconds > 0f ? button : null;
+            simUntil = seconds > 0f ? Time.unscaledTime + seconds : 0f;
+        }
+
+        /// <summary>Test hook: the heading of the hand holding the move stick, from the body's yaw (null: the real hand).</summary>
+        internal static float? TestHandOff;
+
         private void OnDestroy()
         {
             InputSystem.onBeforeUpdate -= Feed;
@@ -391,7 +403,7 @@ namespace SulfurVR.Input
             rumbleSince[motor] = -1f;
         }
 
-        /// <summary>The move stick as last fed to the game (VR.LadderClimb reads it): MoveFrameOk when the heading it
+        /// <summary>The move stick as last fed to the game (VR.LadderClimb and VR.SwimSteer read it): MoveFrameOk when the heading it
         /// is relative to is known (a head pose and a player), MoveYaw that heading (the head, or the hand holding the
         /// stick), MoveTurned how far Redirect turned it into the game's movement reference (0 when it went in as is:
         /// a menu, a stick at rest).</summary>
@@ -417,6 +429,7 @@ namespace SulfurVR.Input
             {
                 var h = lh ? SteamVRInput.RightHand : SteamVRInput.LeftHand;
                 if (h.Valid) { VR.HeadRig.TrackingToWorld(h.Position, h.Rotation, out _, out Quaternion r); to = Yaw(r); }
+                if (TestHandOff.HasValue) to = Yaw(VR.HeadRig.AnchorYaw) + TestHandOff.Value;
             }
             MoveFrameOk = true;
             MoveYaw = to;

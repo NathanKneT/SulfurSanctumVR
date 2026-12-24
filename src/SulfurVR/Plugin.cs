@@ -9,7 +9,7 @@ namespace SulfurVR
     {
         public const string Guid = "NathanKneT.SulfurVR";
         public const string Name = "SULFUR: Sanctum VR";
-        public const string Version = "0.6.2";
+        public const string Version = "0.6.3";
         // The game version this build was tested on. Game updates rename members the mod reads (1.1 broke the rosary and the scopes).
         public const string TestedGameVersion = "1.1.2";
 
@@ -63,6 +63,7 @@ namespace SulfurVR
                 try { Hands.MeleeAnim.Patch(harmony); }
                 catch (System.Exception e) { Log.LogWarning("Melee: the game animation mode could not be patched (" + e.GetType().Name + ": " + e.Message + "); its hits may be aimed from the body."); }
                 VR.LadderClimb.Patch(harmony);
+                VR.SwimSteer.Patch(harmony);
                 try { Hands.RosarySlow.Patch(harmony); }
                 catch (System.Exception e) { Log.LogWarning("Rosary slow motion: GameManager could not be patched (" + e.GetType().Name + ": " + e.Message + "); time is never slowed."); }
                 try { Hands.MowlockHands.Patch(harmony); }
@@ -98,6 +99,7 @@ namespace SulfurVR
                 Host.AddComponent<UI.AimDot>();
                 Host.AddComponent<VR.EnemyReactions>(); // after HeadRig: reads the barrel once the hands are placed
                 Host.AddComponent<VR.LadderClimb>();
+                Host.AddComponent<VR.SwimSteer>();
                 Host.AddComponent<VR.CleanFrame>();
                 Host.AddComponent<VR.SpectatorView>();
                 if (VRConfig.RecordSessions.Value) Host.AddComponent<Dev.SessionRecorder>();
